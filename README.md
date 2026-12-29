@@ -131,3 +131,13 @@ python -X utf8 -I tools/chart/charts.py --bench <评测集目录>
 [icexiv-craft](https://github.com/icexiv/icexiv-craft) 是我们一路追着打的对手，评测集也是它的作者做的。[Artisan](https://github.com/PunishXIV/Artisan)、[Craftimizer](https://github.com/WorkingRobot/Craftimizer)、[raphael-rs](https://github.com/KonaeAkira/raphael-rs) 和 [Teamcraft](https://github.com/ffxiv-teamcraft/simulator) 帮我们核对了规则，数据来自 [ffxiv-datamining-cn](https://github.com/thewakingsands/ffxiv-datamining-cn)。具体用了什么见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
 代码用 MIT 许可。游戏数据和名称归 SQUARE ENIX 所有，本项目和它没有关系。
+
+## 国际服本地导出（可选）
+
+默认仍使用国服 SDK 和原有的 `tools/update.py`。国际服需要 .NET 10、国际服 Dalamud 开发环境和已安装的游戏。
+
+- `python -X utf8 -I tools/update_gl.py --check` 只比较数据。默认从 XIVLauncher 读取目录，也可以追加 `--game "游戏安装目录"`。
+- `python -X utf8 -I tools/update_gl.py --dry-run --keep-net` 用导出数据运行自检。去掉 `--dry-run` 会更新仓库里的数据并构建，请在独立检出目录操作。
+- `dotnet build plugin/SirenCraft.Plugin -c Release -p:SirenCraftRegion=GL` 只构建插件。
+
+本地读取英文客户端表，按 ID 保留已有中文名称。表结构与 `tools/LocalExport/layout.json` 不符时停止，需要核对列映射。
