@@ -1,5 +1,7 @@
 # SirenCraft-GL
 
+**简体中文** · [繁體中文](README.zh-TW.md) · [English](README.en.md) · [日本語](README.ja.md) · [한국어](README.ko.md)
+
 [上游 SirenCraft](https://github.com/extrant/SirenCraft) 的国际服分支，提供五种界面语言，保留原版 IPC。下方评测成绩来自上游。
 
 ## 插件语言
