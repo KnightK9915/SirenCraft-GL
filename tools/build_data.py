@@ -1,8 +1,10 @@
-"""把国服解包 CSV 转成模拟器用的数据表。
+"""把本地国际服客户端或上游 CSV 转成模拟器用的数据表。
+
+国际服入口: python -B -X utf8 -I tools/update.py --keep-net
 
 用法: python -I tools/build_data.py <CSV 目录> [输出目录]
 CSV 来源: https://github.com/thewakingsands/ffxiv-datamining-cn （目录里的 SHA 文件记录提交号和游戏版本，用空白隔开）。
-平时不用直接运行，由 tools/update.py 下载并调用
+CSV 参数仅供上游兼容，国际服更新不下载 CSV。
 没有列名的列，含义由 raphael-rs 的同名数据逐行比对得出。
 """
 import collections
@@ -11,7 +13,18 @@ import json
 import os
 import sys
 
+from pathlib import Path
+
 SRC = sys.argv[1]
+LOCAL = SRC == "--local"
+if LOCAL:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import local_data
+    game = Path(sys.argv[3])
+    version = (game / "ffxivgame.ver").read_text().strip()
+    tables = local_data.read_client(game)
+    if version != (game / "ffxivgame.ver").read_text().strip():
+        raise RuntimeError("导出时游戏版本发生变化，请在客户端更新完成后重新运行")
 OUT = sys.argv[2] if len(sys.argv) > 2 else os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data")
 JOBS = "刻木 锻铁 铸甲 雕金 制革 裁衣 炼金 烹调".split()
 CRAFT, CONTROL, CP = 70, 71, 11
@@ -19,13 +32,18 @@ ACT_MIRACLE, ACT_STEADY = 41269, 46843
 
 
 def load(name):
+    if LOCAL:
+        return tables[name]
     with open(os.path.join(SRC, name + ".csv"), encoding="utf-8-sig", newline="") as f:
         rows = list(csv.reader(f))
     return {n: i for i, n in enumerate(rows[1])}, rows[3:]
 
 
 def write(name, header, rows):
-    with open(os.path.join(OUT, name), "w", encoding="utf-8", newline="\n") as f:
+    if LOCAL:
+        rows = [list(row) for row in rows]
+        local_data.localize(name, header, rows)
+    with open(os.path.join(OUT, name), "w", encoding="utf-8", newline=None if LOCAL else "\n") as f:
         f.write("\t".join(header) + "\n")
         for r in rows:
             cells = [str(int(c)) if isinstance(c, bool) else str(c) for c in r]
@@ -205,7 +223,7 @@ for i, r in item.items():
     cap = [int(int(il[ilvl_of(i)][LVCOL[p]]) * int(bp[p][SLOT[slot]]) / 1000 + 0.5) for p in (CRAFT, CONTROL, CP)]
     out.append([i, name_of(i), slot, jobs, int(r[ih["Level{Equip}"]]), ilvl_of(i), canhq, *val, *cap,
                 int(r[ih["MateriaSlotCount"]]), r[ih["IsAdvancedMeldingPermitted"]] == "True",
-                "1.75倍" in r[ih["Description"]]])
+                ("1.75 times" if LOCAL else "1.75倍") in r[ih["Description"]]])
 write("gear.tsv", "item name slot jobs level ilvl hq craft control cp craft_cap control_cap cp_cap sockets overmeld enhanced_good".split(), out)
 over = [o for o in out if o[5] >= 690 and any(v > c for v, c in zip(o[7:10], o[10:13]))]
 print("装备属性超过算出的上限（应为 0）:", len(over), over[:3])
@@ -253,8 +271,12 @@ learn = next(i for i in ids if i[0] == 4574)
 col = next(c for c in range(len(quests[0])) if {str(a) for a in learn} <= {r[c] for r in quests})
 write("manipulation_quests.tsv", [j.lower() for j in JOBS], [[next(int(r[0]) for r in quests if r[col] == str(a)) for a in learn]])
 
-with open(os.path.join(SRC, "SHA")) as f:
-    sha, version = (f.read().split() + [""])[:2]
-json.dump({"source": "thewakingsands/ffxiv-datamining-cn", "commit": sha, "game_version": version,
+if LOCAL:
+    origin = {"source": "FFXIV GL local sqpack", "language": "en", "names": "zh-CN / en"}
+else:
+    with open(os.path.join(SRC, "SHA")) as f:
+        sha, version = (f.read().split() + [""])[:2]
+    origin = {"source": "thewakingsands/ffxiv-datamining-cn", "commit": sha}
+json.dump({**origin, "game_version": version,
            "recipes": stat["全部"], "expert": stat["高难"], "specialist": stat["限定专家"]},
-          open(os.path.join(OUT, "version.json"), "w"), indent=2)
+          open(os.path.join(OUT, "version.json"), "w", newline="\n"), indent=2)
