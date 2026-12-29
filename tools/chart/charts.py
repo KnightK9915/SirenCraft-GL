@@ -227,8 +227,8 @@ def rules(d):
 
 
 def cost(d):
-    """高难达标率和内存、CPU、步数"""
-    rows = []
+    """高难达标率对内存、CPU、步数，只画高分的一块"""
+    points, low = [], 90
     for s in OURS + GROUPS[0] + ["craftzero-192", "artisan-expert", "craftimizer-step-50ms", "raphael-optimal"]:
         rate = d.rates(s, d.expert)
         if s in d.local:
@@ -237,31 +237,59 @@ def cost(d):
         else:
             r = d.summary[s]
             m, cpu, steps = float(r["peak_rss_mib_max"]), float(r["expert_cpu_per_episode_ms"]), float(r["expert_mean_steps"])
-        rows.append((s, mean(rate), len(rate) == 19, m, cpu, steps))
+        points.append((s, mean(rate), bootstrap(rate), m, cpu, steps))
+    below = [p for p in points if p[1] < low]
+    points = [p for p in points if p[1] >= low]
     ms = lambda v: f"{v / 1000:.2f} 秒" if v >= 1000 else f"{v:.0f} 毫秒" if v >= 10 else f"{v:.1f} 毫秒"
-    # 标题、取哪一列、起止值（对数轴），步数用普通轴
-    panels = [("峰值内存（对数）", 3, 1, 4096, mem, 372), ("高难每局 CPU 时间（对数）", 4, 1, 20000, ms, 714), ("高难每局步数", 5, None, 60, lambda v: f"{v:.1f}", 1056)]
-    out, y, width = ['<text x="290" y="18" fill="#9ba1ad" font-size="14.5" text-anchor="middle">高难达标率</text>'], 40, 220
-    out += [f'<text x="{x}" y="18" fill="#9ba1ad" font-size="14.5">{t}</text>' for t, *_, x in panels]
-    for s, rate, full, *_ in rows:
-        r = rows[[q[0] for q in rows].index(s)]
-        us = s in OURS
-        ink, weight = ("#fff", 750) if us else ("#dfe3ea", 400)
-        if s == OURS[0]:
-            out.append(f'<rect x="-8" y="{y - 7}" width="1334" height="{40 * len(OURS) + 2}" rx="6" fill="#2b3346" stroke="#fff" stroke-width="1.4"/>')
-        out.append(f'<circle cx="5" cy="{y + 12}" r="4" fill="{dot(s)}"/><text x="18" y="{y + 17}" fill="{ink}" font-size="16" font-weight="{weight}">{d.name(s)}</text>')
-        out.append(f'<rect x="246" y="{y}" width="88" height="24" rx="3" fill="{heat(rate)}"/><text x="290" y="{y + 17}" fill="#fff" font-size="15.5" text-anchor="middle" font-weight="{weight}">{rate:.1f}%{"" if full else " *"}</text>')
-        for _, i, low, high, show, x in panels:
-            part = math.log(r[i] / low) / math.log(high / low) if low else r[i] / high
-            out.append(f'<rect x="{x}" y="{y + 6}" width="{width}" height="12" rx="3" fill="#262a35"/><rect x="{x}" y="{y + 6}" width="{max(3, part * width):.1f}" height="12" rx="3" fill="{dot(s)}"/><text x="{x + width + 12}" y="{y + 17}" fill="{ink}" font-size="15.5" font-weight="{weight}">{show(r[i])}</text>')
-        y += 40
-        if s in (OURS[-1], GROUPS[0][-1]):
-            y += 10
-    three, two = rows[0], rows[1]
-    page("开销", f"开销：只看 2 层时高难每局用 {ms(two[4])} CPU，看 3 层用 {ms(three[4])}", "越短越省。内存是运行中的最高值，CPU 是做完一局总共用掉的计算时间",
-         f'<svg width="1312" height="{y + 6}" overflow="visible">{"".join(out)}</svg>',
-         ["SirenCraft 和 icexiv 五档的内存、CPU、步数在同一台 Windows 机器上量，单线程。icexiv 的达标率和其余求解器的全部数据是 craft-solver-bench 公布的；其余求解器的开销来自另一台机器，只看量级。",
-          "* 只支持一部分高难。Craftimizer 和 Raphael 步数少，但大多没做到最高档。"], y + 235)
+    short = lambda s: {"sirencraft": "SirenCraft 3 层", "sirencraft-2ply": "SirenCraft 2 层", "craftzero-192": "CraftZero"}.get(s) or d.name(s).replace("icexiv ", "")
+    panels = [("峰值内存（对数）", 3, True, 4, 6000, [(4, "4 MB"), (16, "16 MB"), (64, "64 MB"), (256, "256 MB"), (1024, "1 GB"), (4096, "4 GB")], mem),
+              ("高难每局 CPU 时间（对数）", 4, True, 1.5, 12000, [(3, "3 毫秒"), (10, "10"), (30, "30"), (100, "100"), (300, "300"), (1000, "1 秒"), (3000, "3 秒")], ms),
+              ("高难每局步数", 5, False, 41, 45, [(v, str(v)) for v in range(41, 46)], lambda v: f"{v:.1f} 步")]
+    out, W, H, top = [], 402, 560, 44
+    fy = lambda v: top + (100 - v) / (100 - low) * H
+    for n, (title, idx, log, a, b, ticks, show) in enumerate(panels):
+        x0 = 34 + n * 438
+        fx = (lambda v: x0 + math.log(v / a) / math.log(b / a) * W) if log else (lambda v: x0 + (v - a) / (b - a) * W)
+        out.append(f'<text x="{x0}" y="20" fill="#eef0f4" font-size="18" font-weight="650">{title}</text>')
+        for v in range(low, 101, 2):
+            out.append(f'<line x1="{x0}" x2="{x0 + W}" y1="{fy(v)}" y2="{fy(v)}" stroke="#343946"/>')
+            if n == 0:
+                out.append(f'<text x="{x0 - 8}" y="{fy(v) + 5}" fill="#9ba1ad" font-size="14" text-anchor="end">{v}</text>')
+        for t, label in ticks:
+            out.append(f'<text x="{fx(t)}" y="{top + H + 25}" fill="#9ba1ad" font-size="14" text-anchor="middle">{label}</text>')
+        at = [(fx(p[idx]), fy(p[1])) for p in points]
+        # 三格的纵轴相同，区间只在第一格画，免得挡字
+        for p, (x, y) in zip(points, at) if n == 0 else []:
+            lo, hi = p[2]
+            out.append(f'<line x1="{x}" x2="{x}" y1="{fy(min(hi, 100))}" y2="{fy(max(lo, low))}" stroke="{dot(p[0])}" stroke-width="2" opacity=".28"/>')
+        for p, (x, y) in zip(points, at):
+            out.append(f'<circle cx="{x}" cy="{y}" r="{9 if p[0] in OURS else 7.5}" fill="{dot(p[0])}" stroke="#1b1d25" stroke-width="2"/>')
+        placed = []
+        for p, (x, y) in zip(points, at):
+            us = p[0] in OURS
+            name, value = short(p[0]), show(p[idx])
+            w = max(sum(16 if ord(c) > 255 else 8.8 for c in t) for t in (name, value)) + 4
+            # 两行字放在点的四周，挑第一个不压到别的点和字的位置，实在不行再往外挪
+            spots = [(x + side * 15, y + dy, "start" if side > 0 else "end") for dy in (0, -16, 16, -30, 30) for side in (1, -1)] + [(x + dx, y + dy, "middle") for dy in (-34, 34, 42, -42) for dx in (0, 25, -25, 45, -45)]
+            for sx, sy, anchor in spots + [(x + g, y + dy, "start") for g in (15, 40) for dy in (-60, 60, -90, 90)]:
+                left = sx if anchor == "start" else sx - w if anchor == "end" else sx - w / 2
+                box = (left, sy - 19, left + w, sy + 19)
+                if box[0] < x0 or box[2] > x0 + W + 14 or box[1] < top - 6 or box[3] > top + H:
+                    continue
+                if any(box[0] < q[2] + 3 and box[2] > q[0] - 3 and box[1] < q[3] and box[3] > q[1] for q in placed):
+                    continue
+                if any(box[0] - 9 < qx < box[2] + 9 and box[1] - 7 < qy < box[3] + 7 for qx, qy in at if (qx, qy) != (x, y)):
+                    continue
+                break
+            else:
+                raise SystemExit(f"{title}：{name} 没有地方放字")
+            placed.append(box)
+            out.append(f'<text x="{sx}" y="{sy - 3}" fill="{"#fff" if us else "#dfe3ea"}" font-size="15.5" text-anchor="{anchor}" font-weight="{750 if us else 500}" paint-order="stroke" stroke="#1b1d25" stroke-width="5">{name}</text><text x="{sx}" y="{sy + 15}" fill="{"#fff" if us else "#b4bac6"}" font-size="14.5" text-anchor="{anchor}" paint-order="stroke" stroke="#1b1d25" stroke-width="5">{value}</text>')
+    three, two = points[0], points[1]
+    page("开销", f"开销：只看 2 层时高难每局用 {ms(two[4])} CPU，看 3 层用 {ms(three[4])}", f"纵轴是高难 19 题达标率（%），只画 {low} 以上，越靠左上越好。第一格的淡竖线是按配方重采样的 95% 区间",
+         f'<svg width="1312" height="{top + H + 36}" overflow="visible">{"".join(out)}</svg>',
+         [f"达标率不到 {low}% 没画：" + "，".join(f"{d.name(p[0])} {p[1]:.1f}%{'（只支持 13 题）' if p[0] == 'artisan-expert' else ''}" for p in below) + "。",
+          "SirenCraft 和 icexiv 的开销在同一台 Windows 机器上量，单线程；icexiv 的达标率和 CraftZero 的全部数据是 craft-solver-bench 公布的。"], 880)
 
 
 def gear():
