@@ -108,6 +108,19 @@ for u in units:
         if int(u[10]):  # 整个任务的限时（秒），一个任务可能要做好几件
             seconds[rid] = min(seconds.get(rid, 9999), int(u[10]))
 
+info = {r[0]: r[1] for r in load("WKSItemInfo")[1]}
+made_by = {r[0]: r[5] for r in load("Recipe")[1]}
+out = []
+for u in units:
+    t = todo.get(u[14])
+    if not t or not mission_recipes.get(u[22]): continue
+    # 交固定件数的写明要几件；按累计得分算的没有件数，都记 0。半成品也是 0
+    need = {info.get(t[k]): int(t[k + 1]) for k in (5, 7, 9) if t[k] != "0"}
+    act = int(t[1]) if int(t[1]) in (ACT_MIRACLE, ACT_STEADY) else 0
+    out.append([int(u[0]), u[1].strip(), act, int(t[2]) if act else 0, int(u[10]), int(u[12]), int(u[13]),
+                ";".join(f"{i}:{need.get(made_by.get(str(i)), 0)}" for i in mission_recipes[u[22]])])
+write("missions.tsv", "id name action charges seconds silver gold crafts".split(), out)
+
 # ---- 配方 ----
 _, recipes = load("Recipe")
 out, stat = [], collections.Counter()
@@ -229,6 +242,16 @@ for a in out:
         ids.append([own[a[1], 8 + j] for j in range(8)])
 assert all(a[0] == i[0] and all(i) for a, i in zip(out, ids))
 write("action_ids.tsv", [j.lower() for j in JOBS], ids)
+
+# 每个职业看到的图标编号，行和上面对齐；图从玩家自己的游戏文件里读
+act_row = {int(r[0]): r for r in ac}
+write("action_icons.tsv", [j.lower() for j in JOBS], [[int(craft_row[i][ah["Icon"]] if i >= 100000 else act_row[i][xh["Icon"]]) for i in row] for row in ids])
+
+# 掌握要做职业任务才学得到。奖励那一栏没有列名，按内容认：八个职业的掌握都在里面的那一栏
+_, quests = load("Quest")
+learn = next(i for i in ids if i[0] == 4574)
+col = next(c for c in range(len(quests[0])) if {str(a) for a in learn} <= {r[c] for r in quests})
+write("manipulation_quests.tsv", [j.lower() for j in JOBS], [[next(int(r[0]) for r in quests if r[col] == str(a)) for a in learn]])
 
 with open(os.path.join(SRC, "SHA")) as f:
     sha, version = (f.read().split() + [""])[:2]

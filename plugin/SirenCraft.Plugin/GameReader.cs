@@ -3,6 +3,7 @@ using Dalamud.Game.Player;
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.Game.UI;
+using FFXIVClientStructs.FFXIV.Client.Game.WKS;
 using FFXIVClientStructs.FFXIV.Component.GUI;
 using SirenCraft.Core;
 using SirenCraft.Solver;
@@ -61,7 +62,7 @@ public sealed unsafe class GameReader(IGameGui gui, ICondition condition, IObjec
                 case MaterialMiracle: state.MaterialMiracleMs = (int)(Math.Abs(s.RemainingTime) * 1000); break;
             }
         }
-        return new(Crafter(recipe), state, (values[MaxProgress].Int, values[MaxQuality].Int, values[MaxDurability].Int), condition[ConditionFlag.ExecutingCraftingAction], Delineations, MayUseDelineations(recipe), MissionCharges(recipe), Environment.TickCount64);
+        return new(Crafter(recipe), state, (values[MaxProgress].Int, values[MaxQuality].Int, values[MaxDurability].Int), condition[ConditionFlag.ExecutingCraftingAction], Delineations, MayUseDelineations(recipe), MissionCharges(recipe), Environment.TickCount64, Mission);
     }
 
     private SolveRequest Crafter(int recipe)
@@ -122,6 +123,16 @@ public sealed unsafe class GameReader(IGameGui gui, ICondition condition, IObjec
 
     /// <summary>用一次技能，和点热键栏走同一个游戏函数。</summary>
     public static bool Press(uint id) => ActionManager.Instance()->UseAction(TypeOf(id), id);
+
+    /// <summary>正在做的宇宙探索任务和当前评价分，不在宇宙探索或没接任务为 null</summary>
+    private static MissionProgress? Mission
+    {
+        get
+        {
+            var w = WKSManager.Instance();
+            return w != null && w->State.CurrentMission is { MissionUnitRowId: not 0 } m ? new(m.MissionUnitRowId, (int)m.ScoreUInt) : null;
+        }
+    }
 
     private int? MissionCharges(int recipe)
     {

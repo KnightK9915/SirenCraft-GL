@@ -20,7 +20,7 @@ try
         case "bench": return Bench(Setup.From(data, o), o);
         case "play": return Play(Setup.From(data, o), o);
         case "solve": Console.WriteLine(SirenCraft.Solver.SolveService.Load(data.Directory).Solve(Console.In.ReadToEnd())); return 0;
-        case "selftest": return SelfTest.Run(data);
+        case "selftest": return SelfTest.Run(data, args.Length > 1 && !args[1].StartsWith("--") ? args[1] : null);
         default: Help(); return 2;
     }
 }

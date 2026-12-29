@@ -12,13 +12,16 @@ public sealed class AutoPilot
     private const int RetryMs = 3000;
     private const int MaxTries = 3;
 
-    private int _pressed = -1, _tries, _unexplained = -1;
-    private long _pressedAt, _blockedFrom;
+    private int _pressed = -1, _tries, _unexplained = -1, _readyStep = -1;
+    private long _pressedAt, _blockedFrom, _readyAt;
+
+    /// <summary>上一个技能做完、可以按下一个之后，再等多少毫秒才按</summary>
+    public int IntervalMs { get; set; }
 
     /// <summary>停下来的原因，正常时为 null。换一次制作或重新打开开关后清除。</summary>
     public string? Stopped { get; private set; }
 
-    public void Reset() => (_pressed, _tries, _unexplained, _pressedAt, _blockedFrom, Stopped) = (-1, 0, -1, 0, 0, null);
+    public void Reset() => (_pressed, _tries, _unexplained, _readyStep, _pressedAt, _blockedFrom, _readyAt, Stopped) = (-1, 0, -1, -1, 0, 0, 0, null);
 
     /// <param name="usable">游戏现在允不允许用这个技能</param>
     /// <returns>现在要按的技能，None 表示不按</returns>
@@ -33,6 +36,8 @@ public sealed class AutoPilot
         if (Stopped != null || live.Waiting || live.Advice is not { Ok: true } advice) return CraftAction.None;
 
         var step = live.Steps.Count;
+        if (_readyStep != step) (_readyStep, _readyAt) = (step, now);
+        if (now - _readyAt < IntervalMs) return CraftAction.None;
         if (_pressed == step)
         {
             if (now - _pressedAt < RetryMs) return CraftAction.None;

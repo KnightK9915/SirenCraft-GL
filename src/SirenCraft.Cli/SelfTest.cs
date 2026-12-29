@@ -14,18 +14,12 @@ static class SelfTest
 
     private static void Equal<T>(string name, T actual, T expected) => Check(name, Equals(actual, expected), $"得到 {actual}，应为 {expected}");
 
-    public static int Run(GameData data)
+    /// <param name="only">只跑这一组，不填就全跑</param>
+    public static int Run(GameData data, string? only = null)
     {
-        Tables(data);
-        Presets(data);
-        Rules();
-        AllRecipes(data);
-        Fuzz(data);
-        Tracker(data);
-        Service(data);
-        Live(data);
-        Mission(data);
-        Auto(data);
+        foreach (var (name, test) in new (string, Action)[] { ("Tables", () => Tables(data)), ("Presets", () => Presets(data)), ("Rules", () => Rules()), ("AllRecipes", () => AllRecipes(data)), ("Fuzz", () => Fuzz(data)), ("Tracker", () => Tracker(data)), ("Service", () => Service(data)), ("Live", () => Live(data)), ("Mission", () => Mission(data)), ("Sharing", () => Sharing(data)), ("Hurried", () => Hurried(data)), ("Auto", () => Auto(data)) })
+            if (only == null || name.Equals(only, StringComparison.OrdinalIgnoreCase)) test();
+        Check("有东西可测", _passed > 0, only == null ? "" : $"没有叫 {only} 的一组");
         Console.WriteLine($"自检：通过 {_passed}，失败 {_failed}");
         return _failed == 0 ? 0 : 1;
     }
@@ -233,6 +227,119 @@ static class SelfTest
         Check("稳手·以游戏剩余为准，重算建议", late.Advice is { Ok: true } y && y.Options.All(o => o.Action != CraftAction.SteadyHand));
     }
 
+    /// <summary>任务技能整个任务共用：第一件要给后面留，留的次数用不出去也不能认错。</summary>
+    private static void Sharing(GameData data)
+    {
+        var service = SolveService.Load(data.Directory);
+        // 实际得到过的评价分
+        foreach (var (id, quality, score) in new[] { (37730, 7804, 720), (37730, 8133, 750), (37731, 8819, 710), (37731, 8790, 700), (37741, 19840, 740), (37741, 22600, 1000) })
+            Equal($"任务得分 {id} 品质 {quality}", service.Prepare(new() { Recipe = id, Craftsmanship = 5833, Control = 5449, Cp = 649 }).Spec.MissionScore(quality), score);
+
+        (int, int, int)? Ahead(int mission, int recipe, int score) => MissionPlan.Ahead(data, data.Missions[mission], recipe, score) is { } x ? (x.Number, x.Total, x.Later.Count) : null;
+        Equal("任务·交两件，第一件", Ahead(1090, 37558, 0), ((int, int, int)?)(1, 2, 1));
+        Equal("任务·交两件，第二件", Ahead(1090, 37558, 800), ((int, int, int)?)(2, 2, 0));
+        Equal("任务·第一件是普通品质", Ahead(1090, 37558, 200), ((int, int, int)?)(2, 2, 0));
+        Equal("任务·按得分算，第一件", Ahead(1232, 37741, 0), ((int, int, int)?)(1, 2, 1));
+        Equal("任务·按得分算，第二件", Ahead(1232, 37741, 740), ((int, int, int)?)(2, 2, 0));
+        Equal("任务·还想多做一件", Ahead(1232, 37741, 1480), ((int, int, int)?)(2, 2, 0));
+        Equal("任务·先做半成品", Ahead(1149, 37634, 0), ((int, int, int)?)(1, 1, 1));
+        Equal("任务·再做成品", Ahead(1149, 37635, 80), ((int, int, int)?)(1, 1, 0));
+        Equal("任务·两套，第一套半成品", Ahead(1052, 37510, 0), ((int, int, int)?)(1, 2, 3));
+        Equal("任务·两套，第一套成品", Ahead(1052, 37511, 250), ((int, int, int)?)(1, 2, 2));
+        Equal("任务·两套，第二套半成品", Ahead(1052, 37510, 1050), ((int, int, int)?)(2, 2, 1));
+        Equal("任务·两套，第二套成品", Ahead(1052, 37511, 1300), ((int, int, int)?)(2, 2, 0));
+        Equal("任务·件数不固定", Ahead(1395, 38198, 0), ((int, int, int)?)null);
+        foreach (var m in data.Missions.Values)
+            foreach (var (recipe, _) in m.Crafts)
+                foreach (var score in new[] { 0, 80, 700, 1000, 5000 })
+                    Check($"任务 {m.Id} 配方 {recipe} 得分 {score}", MissionPlan.Ahead(data, m, recipe, score) is not { } x || x.Number >= 1 && x.Number <= x.Total && x.Later.Count <= x.Total * m.Crafts.Length);
+
+        const int craft = 37741; // 两次奇迹之材，做两件
+        var who = new SolveRequest { Recipe = craft, Craftsmanship = 5833, Control = 5449, Cp = 649 };
+        var s = service.Prepare(who).Spec;
+        foreach (var (score, charges, reserve) in new[] { (0, 2, 1), (740, 1, 0), (1000, 2, 0) })
+            foreach (var extra in new[] { false, true })
+            {
+                var (live, time, rng, used) = (new LiveCraft(service, background: false), 1000L, new Rng((ulong)(score + 3)), 0);
+                var st = Simulator.Initial(s) with { MaterialMiracleLeft = (byte)charges };
+                void See(bool busy, int frames) { for (var i = 0; i < frames; i++, time += 16) live.Update(new(who, CraftTracker.Visible(st) with { MaterialMiracleMs = st.MaterialMiracleMs }, (s.MaxProgress, s.MaxQuality, s.MaxDurability), busy, 0, false, st.MaterialMiracleLeft, time, new(1232, score))); }
+                See(false, 80);
+                Equal($"任务得分 {score} 时留几次", live.Plan?.Reserved, (int?)reserve);
+                Check($"任务得分 {score} 时的提示", Labels.MissionOf(live.Plan, live.State) is { } line && line.EndsWith($"金星 2000 分，已有 {score} 分") && line.Contains("留 1 次给后面") == (reserve == 1), Labels.MissionOf(live.Plan, live.State) ?? "空");
+                while (!Simulator.IsFinished(s, st) && st.Step < 100 && live.Advice is { Ok: true } a)
+                {
+                    // 不听建议，自己把留的那次也用掉：要认得出，之后不再推荐
+                    var act = extra && st.MaterialMiracleMs <= 0 && st.MaterialMiracleLeft > 0 && st.Step > 3 ? CraftAction.MaterialMiracle : a.Action;
+                    if (act == CraftAction.MaterialMiracle) { used++; if (!extra) Check($"任务得分 {score}，不动用留的", used <= charges - reserve); }
+                    Check($"任务得分 {score}，技能可用", Simulator.Check(s, st, act) == ActionError.None);
+                    if (Simulator.Check(s, st, act) != ActionError.None) break;
+                    See(true, 60);
+                    st = Simulator.Step(s, st, act, ref rng);
+                    See(false, 60);
+                }
+                Check($"任务得分 {score}{(extra ? "，多用了" : "")}，全程认得出", live.Unexplained == 0 && Simulator.IsFinished(s, st), $"认不出 {live.Unexplained}");
+            }
+    }
+
+    /// <summary>
+    /// 别的程序在连按，或用了技能预输入：两步之间只空 15～70 毫秒，这边隔一会儿才看一眼。节奏照实机记录：
+    /// 制作力在起手后 80 毫秒扣，增益在动作结束前 30 毫秒变，数值和球色到动作结束才变，然后马上又起手。
+    /// </summary>
+    private static void Hurried(GameData data)
+    {
+        var service = SolveService.Load(data.Directory);
+        // 从第一步看起；或做到第几步才打开窗口
+        foreach (var (every, from) in new[] { (7, 0), (15, 0), (31, 0), (50, 0), (15, 3), (15, 6) })
+        {
+            int crafts = 0, missed = 0, lost = 0, steps = 0, wrong = 0, shorter = 0, shortest = 0;
+            var rng = new Rng((ulong)(every + from));
+            foreach (var id in new[] { 37549, 37742, 38253, 37558, 35499 })
+                for (var round = 0; round < 6; round++, crafts++)
+                {
+                    var who = new SolveRequest { Recipe = id, Craftsmanship = 5833, Control = 5449, Cp = 649 };
+                    var (r, s, _) = service.Prepare(who);
+                    var advisor = service.AdvisorFor(who, r, s);
+                    var live = new LiveCraft(service, background: false);
+                    var (st, time, next) = (Simulator.Initial(s), 1000L, 1000L + rng.Next(every));
+                    var (done, ended) = (new List<CraftAction>(), CraftOutcome.InProgress);
+                    var count = 0;
+                    live.Ended += o => (ended, count) = (o, live.Steps.Count);
+                    void Show(CraftState seen, bool busy, long until)
+                    {
+                        for (; time < until; time++)
+                            if (time >= next && done.Count >= from) { next = time + every + rng.Next(every / 3 + 1); live.Update(new(who, CraftTracker.Visible(seen) with { MaterialMiracleMs = seen.MaterialMiracleMs }, (s.MaxProgress, s.MaxQuality, s.MaxDurability), busy, 0, false, r.MissionAction == 0 ? null : Math.Max(seen.SteadyHandLeft, seen.MaterialMiracleLeft), time)); }
+                    }
+                    Show(st, false, time + 30);
+                    while (!Simulator.IsFinished(s, st) && done.Count < 100)
+                    {
+                        var a = advisor.Advise(st).Action;
+                        var after = Simulator.Step(s, st, a, ref rng);
+                        var length = ActionInfo.Of(a).Seconds > 1.5 ? 2030 : 1000;
+                        var begin = time;
+                        Show(st, true, begin + 80);
+                        var paid = st with { CP = after.CP };
+                        Show(paid, true, begin + length - 30);
+                        var buffs = after with { Progress = st.Progress, Quality = st.Quality, Durability = st.Durability, Step = st.Step, Condition = st.Condition };
+                        Show(buffs, true, begin + length);
+                        st = after;
+                        done.Add(a);
+                        Show(st, false, time + 15 + rng.Next(55));
+                    }
+                    Show(st, true, time + 600);
+                    // 打开窗口前就做完了，没东西可跟
+                    if (done.Count <= from + 1) { shorter++; shortest = Math.Max(shortest, done.Count); continue; }
+                    if (from == 0 && !live.FromStart || live.Spec == null) missed++;
+                    live.Update(null);
+                    steps += done.Count;
+                    if (ended != Simulator.Outcome(s, st)) lost++;
+                    // 中途打开的，最多再过两步就要跟上
+                    if (from == 0 ? count != done.Count : done.Count - from - count is < 0 or > 2) wrong++;
+                }
+            Console.WriteLine($"连按，每 {every} 毫秒看一眼，第 {from} 步起：{crafts} 局 {steps} 步，没跟上 {missed}，没跟到最后 {lost}，步数不对 {wrong}；{shorter} 局还没看就做完了（最多 {shortest} 步）");
+            Check($"连按，每 {every} 毫秒看一眼，第 {from} 步起", missed == 0 && lost == 0 && wrong <= (every == 50 ? 2 : 0), $"{crafts} 局 {steps} 步：没从头跟上 {missed}，没跟到最后 {lost}，步数不对 {wrong}");
+        }
+    }
+
     private static CraftOutcome _expected;
 
     /// <summary>
@@ -275,7 +382,7 @@ static class SelfTest
                     var a = Frame(false);
                     if (a == CraftAction.None) { if (time - free > 20_000) break; continue; }
                     if (rng.NextDouble() < 0.02) continue; // 按键被吞
-                    if (Simulator.Check(s, st, a) != ActionError.None || a != advisor.Advise(st, delineations: sheets).Action) { bad++; break; }
+                    if (Simulator.Check(s, st, a) != ActionError.None || a != advisor.Advise(live.Plan?.Own(st) ?? st, delineations: sheets).Action) { bad++; break; }
                     presses++;
                     if (presses > 1 && time - free < 2500) { (atEnd ? real : gaps).Add((int)(time - free)); idle += time - free; }
                     var before = st;
@@ -302,6 +409,24 @@ static class SelfTest
                 steps += live.Steps.Count;
                 live.Update(null);
             }
+        }
+        // 间隔：从上一个技能做完、可以按下一个算起，不到时间不按，到了就按
+        foreach (var wait in new[] { 0, 500, 1200 })
+        {
+            var who = new SolveRequest { Recipe = 38253, Craftsmanship = 5700, Control = 5600, Cp = 650, Specialist = true };
+            var s = service.Prepare(who).Spec;
+            var (live, auto, st, time, off) = (new LiveCraft(service, background: false), new AutoPilot { IntervalMs = wait }, Simulator.Initial(s), 1000L, 0);
+            CraftAction Look(bool busy) { live.Update(new(who, CraftTracker.Visible(st), (s.MaxProgress, s.MaxQuality, s.MaxDurability), busy, 20, true, null, time += 16)); return auto.Next(live, time, _ => true); }
+            for (var n = 0; n < 8 && !Simulator.IsFinished(s, st); n++)
+            {
+                var (from, a) = (time, CraftAction.None);
+                while (a == CraftAction.None && time - from < 5000) a = Look(false);
+                if (a == CraftAction.None || n > 0 && (time - from < wait || time - from > wait + 200)) off++;
+                if (a == CraftAction.None) break;
+                for (var i = 0; i < 40; i++) if (Look(true) != CraftAction.None) off++;
+                st = Simulator.Step(s, st, a, ref rng);
+            }
+            Check($"自动操作间隔 {wait} 毫秒", off == 0, $"{off} 次不对");
         }
         Check("自动按技能全程正确", lost == 0 && stopped == 0 && bad == 0, $"{lost} 局没做完，{stopped} 局停下，按错 {bad}");
         Check("记录的空档和实际一致", Math.Abs(recorded - idle) <= 40L * (gaps.Count + real.Count), $"记录 {recorded}，实际 {idle}");

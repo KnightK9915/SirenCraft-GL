@@ -29,6 +29,8 @@ public sealed record Recipe
     public required bool Collectable { get; init; }
     public required bool TiersArePercent { get; init; }
     public required (int, int, int) Tiers { get; init; }
+    /// <summary>宇宙探索任务的收藏品：过了最高档只有 700 分，再往上按收藏价值涨，满品质才是 1000 分</summary>
+    public bool ScoredByQuality => Collectable && TiersArePercent && RequiredQuality == 0;
     public required int Mission { get; init; }
     public required int MissionAction { get; init; }
     public required int MissionCharges { get; init; }
@@ -66,6 +68,9 @@ public readonly record struct Stats(int Craftsmanship, int Control, int CP)
     public override string ToString() => $"{Craftsmanship}/{Control}/{CP}";
 }
 
+/// <summary>宇宙探索的制作任务。<paramref name="Charges"/> 是任务技能的次数，整个任务共用；<paramref name="Crafts"/> 按先后列出配方和要交的件数，半成品和按累计得分算的任务件数为 0。</summary>
+public sealed record Mission(int Id, string Name, int Charges, int Seconds, int Silver, int Gold, (int Recipe, int Need)[] Crafts);
+
 /// <summary>从 data 目录读入的游戏数据。</summary>
 public sealed class GameData
 {
@@ -77,11 +82,17 @@ public sealed class GameData
     public IReadOnlyDictionary<int, double[]> ConditionOdds { get; }
     public IReadOnlyList<(uint Id, string Name, int Level, int CP, bool Specialist)> Actions { get; }
     private readonly Dictionary<uint, uint[]> _actionIds;
+    private readonly Dictionary<uint, int[]> _icons;
     private readonly Dictionary<uint, CraftAction> _actionById = [];
+    /// <summary>技能图标在游戏里的编号，没有为 0</summary>
+    public int IconId(CraftAction a, int job) => a != CraftAction.None && _icons.TryGetValue(ActionInfo.Of(a).GameId, out var i) ? i[job] : 0;
     /// <summary>某职业（0 刻木 … 7 烹调）使用这个技能时的游戏内编号。</summary>
     public uint ActionId(CraftAction a, int job) => a == CraftAction.None ? 0 : _actionIds[ActionInfo.Of(a).GameId][job];
     /// <summary>任何职业的技能编号对应的动作，不认识的返回 None。</summary>
     public CraftAction ActionOf(uint id) => _actionById.GetValueOrDefault(id);
+
+    /// <summary>宇宙探索的制作任务</summary>
+    public IReadOnlyDictionary<int, Mission> Missions { get; }
 
     /// <summary>覆盖各类型的代表配方，供评测固定使用</summary>
     public IReadOnlyList<(int Recipe, string Kind, string Note)> Suite { get; }
@@ -98,6 +109,8 @@ public sealed class GameData
             r.Int("progress_div"), r.Int("quality_div"), r.Int("progress_mod"), r.Int("quality_mod"), r.Int("durability"), r.Int("conditions")))];
         _levelAdjust = [.. Read("level_adjust.tsv").Select(r => r.Int("rlvl"))];
         Recipes = Read("recipes.tsv").Select(ReadRecipe).ToDictionary(r => r.Id);
+        Missions = Read("missions.tsv").Select(r => new Mission(r.Int("id"), r["name"], r.Int("charges"), r.Int("seconds"), r.Int("silver"), r.Int("gold"),
+            [.. r["crafts"].Split(';').Select(x => x.Split(':')).Select(x => (int.Parse(x[0]), int.Parse(x[1])))])).ToDictionary(m => m.Id);
         Consumables = [.. Read("consumables.tsv").Select(r => new Consumable(r.Int("item"), r["name"], r.Bool("hq"), r["kind"] == "potion", r.Int("ilvl"),
             r.Int("craft_pct"), r.Int("craft_max"), r.Int("control_pct"), r.Int("control_max"), r.Int("cp_pct"), r.Int("cp_max")))];
         Gear = Read("gear.tsv").Select(r => new GearItem(r.Int("item"), r["name"], r.Int("slot"), r.Int("jobs"), r.Int("level"), r.Int("ilvl"), r.Bool("hq"),
@@ -105,6 +118,8 @@ public sealed class GameData
         Materia = [.. Read("materia.tsv").Select(r => new Materia(r.Int("item"), r["name"], r["stat"], r.Int("grade"), r.Int("value")))];
         Actions = [.. Read("actions.tsv").Select(r => ((uint)r.Int("id"), r["name"], r.Int("level"), r.Int("cp"), r.Bool("specialist")))];
         _actionIds = Read("action_ids.tsv").Select(r => Enumerable.Range(0, 8).Select(i => (uint)r.Int(ActionJobs[i])).ToArray()).ToDictionary(x => x[0]);
+        var icons = Read("action_icons.tsv").Select(r => Enumerable.Range(0, 8).Select(i => r.Int(ActionJobs[i])).ToArray());
+        _icons = Read("action_ids.tsv").Select(r => (uint)r.Int(ActionJobs[0])).Zip(icons).ToDictionary(x => x.First, x => x.Second);
         foreach (var info in ActionInfo.All)
             foreach (var id in _actionIds[info.GameId]) _actionById[id] = info.Action;
         Suite = [.. Read("suite.tsv").Select(r => (r.Int("recipe"), r["kind"], r["note"]))];

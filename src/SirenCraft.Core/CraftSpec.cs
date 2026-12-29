@@ -80,7 +80,16 @@ public sealed class CraftSpec
     private static double[] Uniform(params Condition[] cs) { var r = new double[Conditions]; foreach (var c in cs) r[(int)c] = 1.0 / cs.Length; return r; }
 
     /// <summary>这个配方算"满分"的品质：有必要品质的取必要品质，收藏品取最高档，能出 HQ 的取满品质；都没有的为 0，做完就算。</summary>
-    public int Goal(Recipe r) => r.RequiredQuality > 0 ? r.RequiredQuality : r.Collectable ? Math.Max(Tiers.High, Math.Max(Tiers.Mid, Tiers.Low)) : r.CanHq ? MaxQuality : 0;
+    public int Goal(Recipe r) => r.RequiredQuality > 0 ? r.RequiredQuality : r.ScoredByQuality ? MaxQuality / 10 * 10 : r.Collectable ? Math.Max(Tiers.High, Math.Max(Tiers.Mid, Tiers.Low)) : r.CanHq ? MaxQuality : 0;
+
+    /// <summary>宇宙探索的收藏品值几分：三档分别 100、300、700，过了最高档按收藏价值的整数百分比涨到 1000。和实际得分核对过 5 次。</summary>
+    public int MissionScore(int quality)
+    {
+        if (TierOf(quality) is var tier && tier < 3) return tier switch { 2 => 300, 1 => 100, _ => 0 };
+        int Percent(int q) => (int)((long)(q / 10) * 100 / Math.Max(1, MaxQuality / 10));
+        var (low, now) = (Percent(Tiers.High + 9), Percent(Math.Min(quality, MaxQuality)));
+        return now >= 100 ? 1000 : 700 + 300 * Math.Max(0, now - low) / Math.Max(1, 100 - low);
+    }
 
     /// <summary>最高达到第几档收藏价值，0 表示未达最低档。</summary>
     public int TierOf(int quality) => Tiers.High > 0 && quality >= Tiers.High ? 3 : Tiers.Mid > 0 && quality >= Tiers.Mid ? 2 : Tiers.Low > 0 && quality >= Tiers.Low ? 1 : 0;

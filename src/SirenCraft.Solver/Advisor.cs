@@ -16,6 +16,8 @@ public sealed class Advisor
     // 只求 HQ 的，满品质没戏时改冲这些比例，价值按对应的 HQ 率算；最后至少做完。做坏会赔上材料，所以光是做完就算一半
     private static readonly int[] HqPercents = [95, 90, 85, 80, 75, 70, 60, 45];
     private const float FinishWorth = 0.5f;
+    // 宇宙探索的收藏品，满品质和最高档之间再分几档，免得差一点就满时满足于过线
+    private static readonly int[] MissionPercents = [95, 90, 85, 80, 75];
     /// <summary>最高目标把握这么大时，不再看低的目标</summary>
     private const float Confident = 0.97f;
 
@@ -36,6 +38,8 @@ public sealed class Advisor
         (_planner, _depth, _ladderBelow) = (planner, depth > 0 ? depth : 2, ladderBelow);
         var goals = new List<(int Quality, float Worth)> { (top, 1) };
         if (topOnly) { }
+        else if (r.ScoredByQuality)
+            goals.AddRange(MissionPercents.Select(p => s.MaxQuality * p / 1000 * 10).Where(q => q > s.Tiers.High).Append(s.Tiers.High).Append(s.Tiers.Mid).Append(s.Tiers.Low).Select(q => (q, s.MissionScore(q) / 1000f)));
         else if (r.RequiredQuality == 0 && r.Collectable) goals.AddRange([(s.Tiers.Mid, r.TierWorth.Mid > 0 ? r.TierWorth.Mid / 100f : MidWorth), (s.Tiers.Low, r.TierWorth.Low > 0 ? r.TierWorth.Low / 100f : LowWorth)]);
         else if (r.RequiredQuality == 0 && r.CanHq)
         {
@@ -82,10 +86,13 @@ public sealed class Advisor
                 var careful = Math.Min(st.CarefulObservationLeft, delineations - soul - quick);
                 if (careful < 0) continue;
                 var x = st with { HeartAndSoulReady = soul > 0, QuickInnovationLeft = (byte)quick, CarefulObservationLeft = (byte)careful };
-                if ((_all != null ? _planner.Best(_all, x).Value : GoalFor(x).Worth) is var v && v > value) (best, value) = (x, v);
+                if (Worth(x) is var v && v > value) (best, value) = (x, v);
             }
         return best;
     }
+
+    /// <summary>这个局面大致值多少，1 是稳稳达到最高目标</summary>
+    public float Worth(in CraftState st) => _all != null ? _planner.Best(_all, st).Value : GoalFor(st).Worth;
 
     /// <summary>带上把握、用时和其他选择，供界面和别的插件使用。</summary>
     /// <param name="delineations">还有几张能工巧匠图纸</param>

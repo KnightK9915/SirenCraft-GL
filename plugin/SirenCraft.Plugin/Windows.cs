@@ -40,9 +40,11 @@ public sealed class HintWindow : Window
 
     public override void Draw()
     {
+        if (_live.Spec != null && Labels.MissionOf(_live.Plan, _live.State) is { } mission) ImGui.TextDisabled(mission);
         if (_live.Notice is { } notice) ImGui.TextColored(Warning, notice);
         if (_live.Recipe == null) return;
         AutoPress.Checkbox(_settings, _auto, _save);
+        if (_settings.AutoPress) AutoPress.Interval(_settings, _save);
         if (_settings.WarnDelineations && _live.ShortOfDelineations)
             ImGui.TextColored(Warning, _live.Delineations.Now == 0 ? "没有能工巧匠图纸了，专家技能用不了" : $"能工巧匠图纸只剩 {_live.Delineations.Now} 张，不够把专家技能用满（还可用 {Advisor.SpecialistUses(_live.State)} 次）");
         if (Simulator.IsFinished(_live.Spec!, _live.State)) { ImGui.TextUnformatted("制作结束"); return; }
@@ -83,6 +85,16 @@ internal static class AutoPress
         }
         if (ImGui.IsItemHovered()) ImGui.SetTooltip("按提示自动用技能，直到这次制作结束，不会自动开始下一次。\n违反游戏条款，有封号风险，请自己决定要不要用。");
         if (on && auto.Stopped is { } why) ImGui.TextColored(HintWindow.Warning, $"已停下：{why}。请手动继续，或重新勾选");
+    }
+
+    public static void Interval(Settings settings, Action save)
+    {
+        var ms = settings.IntervalMs;
+        ImGui.SetNextItemWidth(150 * ImGuiHelpers.GlobalScale);
+        if (ImGui.SliderInt("间隔##SirenCraftInterval", ref ms, 0, 3000, "%d 毫秒")) settings.IntervalMs = Math.Clamp(ms, 0, 10_000);
+        // 拖的时候不停写盘没有意义，松手再存
+        if (ImGui.IsItemDeactivatedAfterEdit()) save();
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("上一个技能做完后，等这么久再按下一个。\n按住 Ctrl 点一下可以直接输入数字。");
     }
 }
 
@@ -132,6 +144,7 @@ public sealed class SettingsWindow : Window
     public override void Draw()
     {
         AutoPress.Checkbox(_settings, _auto, _save);
+        AutoPress.Interval(_settings, _save);
         ImGui.TextDisabled("默认关闭，只提示下一步，由你来按。打开后会替你按技能，违反游戏条款，有封号风险。");
         ImGui.Separator();
         Check("制作时显示提示窗口", _settings.ShowHint, v => _settings.ShowHint = v);

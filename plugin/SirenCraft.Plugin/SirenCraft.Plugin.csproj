@@ -5,7 +5,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <RootNamespace>SirenCraft.Plugin</RootNamespace>
     <AssemblyName>SirenCraft</AssemblyName>
-    <Version>0.1.1.0</Version>
+    <Version>0.1.2.0</Version>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <EnableDynamicLoading>true</EnableDynamicLoading>
     <OutputPath>bin\$(Configuration)\</OutputPath>
@@ -15,6 +15,7 @@
     <Content Include="..\..\data\*.tsv;..\..\data\gearsets.json;..\..\data\version.json" LinkBase="data" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\data\solver\expert.net" LinkBase="data\solver" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\LICENSE;..\..\THIRD_PARTY_NOTICES.md;..\..\licenses\*" LinkBase="licenses" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\icon.png" Link="images\icon.png" CopyToOutputDirectory="PreserveNewest" />
     <None Include="SirenCraft.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

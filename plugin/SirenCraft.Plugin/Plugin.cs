@@ -79,6 +79,7 @@ public sealed class Plugin : IDalamudPlugin
     private void PressNext()
     {
         uint Id(Core.CraftAction a) => _service.Data.ActionId(a, _live.Recipe!.Job);
+        _auto.IntervalMs = _settings.IntervalMs;
         var next = _auto.Next(_live, Environment.TickCount64, a => GameReader.Usable(Id(a)));
         if (next == Core.CraftAction.None) return;
         _autoUsed = true;

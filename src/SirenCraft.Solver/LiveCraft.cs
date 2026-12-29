@@ -12,8 +12,9 @@ namespace SirenCraft.Solver;
 /// <param name="Delineations">背包里的能工巧匠图纸张数，每用一次专家技能消耗一张</param>
 /// <param name="MayUseThem">愿不愿意在这个配方上用</param>
 /// <param name="MissionCharges">任务技能剩余次数，读不到为 null</param>
+/// <param name="Mission">正在做的宇宙探索任务，读不到为 null</param>
 /// <param name="Time">毫秒</param>
-public readonly record struct Sighting(SolveRequest Who, CraftState State, (int Progress, int Quality, int Durability) Max, bool Busy, int Delineations, bool MayUseThem, int? MissionCharges, long Time);
+public readonly record struct Sighting(SolveRequest Who, CraftState State, (int Progress, int Quality, int Durability) Max, bool Busy, int Delineations, bool MayUseThem, int? MissionCharges, long Time, MissionProgress? Mission = null);
 
 /// <summary>已经认出的一步。<paramref name="Next"/> 是随后出现的球色，<paramref name="Drawn"/> 表示它是随机抽出来的；<paramref name="Millis"/> 是技能实际耗时，<paramref name="Seen"/> 是起手后多久看到结果，没量到为 0。
 /// <paramref name="Gap"/> 是上一个技能结束到这个起手的空档，<paramref name="Read"/> 是动作结束后多久才认出结果，<paramref name="Lag"/> 是画面开始变化后又等了多久。都是毫秒。</summary>
@@ -61,6 +62,8 @@ public sealed class LiveCraft(SolveService service, bool background = true)
     public string? Notice { get; private set; }
     /// <summary>从第一步开始看到的，记录才完整</summary>
     public bool FromStart { get; private set; }
+    /// <summary>宇宙探索任务做到第几件、任务技能给后面留了几次；不是任务或件数不固定时为 null</summary>
+    public MissionPlan? Plan { get; private set; }
     /// <summary>开始时和现在的能工巧匠图纸张数</summary>
     public (int Start, int Now) Delineations { get; private set; }
     /// <summary>图纸不够把剩下的专家技能都用上。不打算用时不算。</summary>
@@ -102,9 +105,17 @@ public sealed class LiveCraft(SolveService service, bool background = true)
         if (Spec != null && (now.Who.Recipe != Who!.Recipe || now.State.Step < State.Step)) End();
         if (Spec == null)
         {
-            if (now.Busy || now.Max.Progress <= 0) return;
-            if (now.State != _last.State || now.Who != _last.Who) (_last, _changedAt) = (now, now.Time);
-            Begin(now);
+            if (now.Max.Progress <= 0) return;
+            var pressed = now.Busy && !_last.Busy;
+            var same = now.State == _last.State && now.Who == _last.Who;
+            if (!same) _changedAt = now.Time;
+            _last = now;
+            // 连按时几乎看不到空档。第一下刚起手、数值还没动，和没按一样；中途接手就趁又一次起手，那时上一步的结果已经齐了
+            var opening = now.State.Step == 1 && now.State.Progress == 0 && now.State.Condition == Condition.Normal && now.State.CP == now.Who.Cp && now.State.Durability == now.Max.Durability;
+            var between = pressed && same && now.State.Step > 1 && now.State.Progress < now.Max.Progress;
+            if (now.Busy && !opening && !between) return;
+            Begin(now, between);
+            if (Spec != null && now.Busy) _busyFrom = now.Time;
             return;
         }
 
@@ -130,6 +141,7 @@ public sealed class LiveCraft(SolveService service, bool background = true)
         var visible = CraftTracker.Visible(now.State);
         if (visible == CraftTracker.Visible(State))
         {
+            (_pending, _pressedOn, _lost) = (null, false, 0);
             // 只是奇迹之材的时间在走，或专家技能的开关变了
             State = State with { MaterialMiracleMs = now.State.MaterialMiracleMs };
             // 用过技能却什么都没变：设计变动抽到了同样的球色
@@ -175,8 +187,20 @@ public sealed class LiveCraft(SolveService service, bool background = true)
         if (_asked != null || Advice != null) { _asked = null; _thinking = null; Publish(null); }
 
         var found = CraftTracker.Advance(Spec, State, now.State, _suggested);
-        // 增益和数值可能不在同一帧更新：对不上先等等，稳定了还对不上才认
-        if (found.Action == CraftAction.None && (now.Busy || now.Time - _changedAt < SettleMs)) return;
+        if (found.Action != CraftAction.None && (found.Action != CraftAction.CarefulObservation || !now.Busy)) _pending = found;
+        // 还没等到稳定就又按了下一个：两步的变化混在一起就谁也认不出，先把前一步认下
+        else if (found.Action == CraftAction.None && _pending is { } earlier && (_pressedOn || now.State.CP < earlier.State.CP))
+        {
+            Record(earlier.Action, earlier.Success, earlier.State);
+            State = earlier.State;
+            if (Simulator.IsFinished(Spec, State)) return;
+            Think();
+            Update(seen);
+            return;
+        }
+        if (started) (_pressedOn, _lost) = (_pending != null, _lost + 1);
+        // 增益和数值可能不在同一帧更新：对不上先等等，稳定了还对不上才认。一直有人在按就等不到稳定，隔了一整步还对不上也认
+        if (found.Action == CraftAction.None && !(started && _lost > 1) && (now.Busy || now.Time - _changedAt < SettleMs)) return;
         // 做完的瞬间界面会关闭，所以完成的那一下不等。其余的，球色确定已经更新才能马上认，否则等它稳定
         if (found.Action != CraftAction.None && !Simulator.IsFinished(Spec, found.State) && !Settled(found, now)) return;
 
@@ -188,6 +212,12 @@ public sealed class LiveCraft(SolveService service, bool background = true)
     }
 
     private CraftAction _suggested;
+    /// <summary>像是一步的结果，还在等它稳定</summary>
+    private Observed? _pending;
+    /// <summary>等的时候又起手了下一个技能</summary>
+    private bool _pressedOn;
+    /// <summary>对不上之后又起手了几次</summary>
+    private int _lost;
 
     /// <summary>
     /// 数值先到、球色后到时，看起来也像一个完整的结果。球色和之前不同，或本来就只有一种可能，说明已经更新，不用等；
@@ -206,12 +236,13 @@ public sealed class LiveCraft(SolveService service, bool background = true)
     /// <summary>记下一步。<see cref="State"/> 此时还是用之前的状态。</summary>
     private void Record(CraftAction a, bool success, in CraftState after)
     {
+        (_pending, _pressedOn, _lost) = (null, false, 0);
         var drawn = false;
         if (a != CraftAction.None && !Simulator.IsFinished(Spec!, after) && Simulator.ChangesCondition(Spec!, a) && State.MaterialMiracleMs <= 0)
             foreach (var p in Simulator.NextConditionOdds(Spec!, State, a)) drawn |= p is > 0 and < 1;
         if (Analyse && a != CraftAction.None && _suggested != CraftAction.None && a != _suggested && Game != null && _advisor is { } judge)
         {
-            var (before, best) = (State, _suggested);
+            var (before, best) = (Plan?.Own(State) ?? State, _suggested);
             _losses.Add((_steps.Count, Game, Start(() => judge.Loss(before, best, a))));
         }
         _steps.Add(new(a, success, after.Condition, drawn, _busyMs, _suggested, _busyFrom != 0 && _busyMs == 0 ? (int)(_last.Time - _busyFrom) : 0,
@@ -222,14 +253,16 @@ public sealed class LiveCraft(SolveService service, bool background = true)
         _busyMs = 0;
     }
 
-    private void Begin(Sighting now)
+    /// <param name="settled">数值已经齐了，不用再等</param>
+    private void Begin(Sighting now, bool settled = false)
     {
+        (_pending, _pressedOn, _lost) = (null, false, 0);
         (_busyFrom, _busyMs, _taken, _redo, DataMismatch, Foreseen) = (0, 0, false, false, false, 0);
         _ahead = [];
         (_gap, _firstChange, _idleAt) = (0, 0, 0);
         (Delineations, _mayUse) = ((now.Delineations, now.Delineations), now.MayUseThem);
         _steps.Clear();
-        (Notice, Unexplained, Who) = (null, 0, now.Who);
+        (Notice, Unexplained, Who, Plan) = (null, 0, now.Who, null);
         try { (Recipe, Spec, _advisor) = service.Prepare(now.Who with { Depth = SearchDepth }); }
         catch (Exception e) when (e is ArgumentException or NotSupportedException)
         {
@@ -253,10 +286,11 @@ public sealed class LiveCraft(SolveService service, bool background = true)
         if (now.MissionCharges is { } n) first = first with { MaterialMiracleLeft = (byte)Math.Min(n, first.MaterialMiracleLeft), SteadyHandLeft = (byte)Math.Min(n, first.SteadyHandLeft) };
         FromStart = CraftTracker.Visible(now.State) == CraftTracker.Visible(first with { Quality = now.State.Quality });
         // 界面刚打开时数值可能还没刷新完，看着不像第一步就先等等
-        if (!FromStart && now.Time - _changedAt < SettleMs) { (Recipe, Spec, Who, _advisor, Notice) = (null, null, null, null, null); return; }
+        if (!FromStart && !settled && now.Time - _changedAt < SettleMs) { (Recipe, Spec, Who, _advisor, Notice) = (null, null, null, null, null); return; }
         // 中途接手看不到用过哪些一次性技能，当作都用过了，免得建议按不出来的
         var known = now.MissionCharges != null;
         State = FromStart ? first with { Quality = now.State.Quality } : now.State with { MaterialMiracleLeft = known ? first.MaterialMiracleLeft : (byte)0, SteadyHandLeft = known ? first.SteadyHandLeft : (byte)0 };
+        Plan = Recipe.Mission == 0 ? null : MissionPlan.Make(service, Who, Recipe, _advisor!, State, now.Mission);
         Game = new(Recipe, Spec);
         if (!FromStart) Notice ??= "中途接手，看不到用没用过的技能当作已用过";
         Think();
@@ -283,11 +317,12 @@ public sealed class LiveCraft(SolveService service, bool background = true)
     /// <summary>把当前配方固定下来，之后可以在后台线程用。</summary>
     private Func<CraftState, int, SolveReply> Solver()
     {
-        var (r, s, advisor) = (Recipe!, Spec!, _advisor!);
+        var (r, s, advisor, plan) = (Recipe!, Spec!, _advisor!, Plan);
         return (st, sheets) =>
         {
             var t = Stopwatch.GetTimestamp();
             var nodes = Planner.Evaluated;
+            st = plan?.Own(st) ?? st;
             var advice = advisor.Advise(st, delineations: sheets);
             return service.Reply(r, s, st, advice, Stopwatch.GetElapsedTime(t).TotalMilliseconds) with { Nodes = Planner.Evaluated - nodes };
         };
@@ -337,7 +372,7 @@ public sealed class LiveCraft(SolveService service, bool background = true)
         _suggested = done.Result.Action;
         Publish(done.Result);
         if (!Analyse || Game == null || _advisor is not { } advisor || !done.Result.Ok) return;
-        var (st, sheets, reply) = (State, Sheets, done.Result);
+        var (st, sheets, reply) = (Plan?.Own(State) ?? State, Sheets, done.Result);
         var advice = new Advice(reply.Action, reply.GoalQuality, (float)reply.Chance, (float)reply.Seconds, [.. reply.Options.Select(o => new Option(o.Action, (float)o.Chance, (float)o.Seconds))]);
         _looks.Add((_steps.Count, Game, Start(() => advisor.Look(st, advice, sheets))));
     }
@@ -373,7 +408,7 @@ public sealed class LiveCraft(SolveService service, bool background = true)
         (_asked, _thinking, _suggested, _ahead) = (null, null, CraftAction.None, []);
         Publish(null);
         if (Recipe != null) Ended?.Invoke(outcome);
-        (Recipe, Spec, Who, _advisor, Notice) = (null, null, null, null, null);
+        (Recipe, Spec, Who, _advisor, Notice, Plan) = (null, null, null, null, null, null);
         _steps.Clear();
     }
 }

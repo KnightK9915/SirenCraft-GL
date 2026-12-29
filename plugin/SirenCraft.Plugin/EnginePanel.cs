@@ -24,19 +24,9 @@ public sealed class EnginePanel(ITextureProvider textures, IDataManager excel, G
     private static uint U(Vector4 c) => ImGui.GetColorU32(c);
     private static uint U(Vector4 c, float alpha) => ImGui.GetColorU32(c with { W = alpha });
 
-    private static Vector4 ColorOf(Condition c) => c switch
-    {
-        Condition.Good => Rgb(0xF2606B), Condition.Excellent => Rgb(0xFFD54A), Condition.Poor => Rgb(0x7A5C99), Condition.Centered => Rgb(0xE8C547), Condition.Sturdy => Rgb(0x6FB7F2), Condition.Pliant => Rgb(0x6BD08A),
-        Condition.Malleable => Rgb(0x4F7BE8), Condition.Primed => Rgb(0xB47BE8), Condition.GoodOmen => Rgb(0xF2A25C), Condition.Robust => Rgb(0x9AD3E8), _ => Rgb(0xC9CDD3),
-    };
-
-    private static string NameOf(Condition c) => c switch
-    {
-        Condition.Good => "高品质", Condition.Excellent => "最高品质", Condition.Poor => "低品质", Condition.Centered => "安定", Condition.Sturdy => "结实", Condition.Pliant => "高效",
-        Condition.Malleable => "大进展", Condition.Primed => "长持续", Condition.GoodOmen => "好兆头", Condition.Robust => "强韧", _ => "通常",
-    };
-
-    private static string GoalOf(Recipe r) => r.RequiredQuality > 0 ? "达到必要品质" : r.Collectable ? "最高档" : r.CanHq ? "满品质" : "做完";
+    private static Vector4 ColorOf(Condition c) => Rgb(Labels.ColorOf(c));
+    private static string NameOf(Condition c) => Labels.NameOf(c);
+    private static string GoalOf(Recipe r) => Labels.GoalOf(r);
 
     /// <summary>画出一个技能图标占的位置，鼠标停上去显示名字。</summary>
     public void Icon(CraftAction a, int job, float size, bool framed = false)
@@ -127,7 +117,8 @@ public sealed class EnginePanel(ITextureProvider textures, IDataManager excel, G
 
         // 收藏品的三档，或只求 HQ 时的几个品质
         if (x.Tiers.Length < 3) return;
-        var names = r.Collectable ? x.Tiers.Select((t, i) => (i == 0 ? "低档" : i == x.Tiers.Length - 1 ? "高档" : "中档", t.Chance))
+        var names = r.ScoredByQuality ? x.Tiers.Where((t, i) => i < 3 || i == x.Tiers.Length - 1).Select((t, i) => ($"{new[] { 100, 300, 700, 1000 }[i]} 分", t.Chance))
+            : r.Collectable ? x.Tiers.Select((t, i) => (i == 0 ? "低档" : i == x.Tiers.Length - 1 ? "高档" : "中档", t.Chance))
             : x.Tiers.Where((t, i) => i > 0 && (x.Tiers.Length - 1 - i) % 3 == 0).Select(t => ($"品质 {100.0 * t.Quality / x.Tiers[^1].Quality:0}%", t.Chance));
         ImGui.TextDisabled("各档　" + string.Join("　", names.Select(n => $"{n.Item1} {n.Chance:P0}")));
     }
