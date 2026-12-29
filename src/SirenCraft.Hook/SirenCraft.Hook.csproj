@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>SirenCraft.Hook</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\SirenCraft.Memory\SirenCraft.Memory.csproj" />
+    <!-- 小模块要先用 native\build.cmd bin\native 编译；没有它也能运行，只是不能执行技能 -->
+    <Content Include="bin\native\SirenCraft.Hook.Native.dll" Link="SirenCraft.Hook.Native.dll" CopyToOutputDirectory="PreserveNewest" Condition="Exists('bin\native\SirenCraft.Hook.Native.dll')" />
+  </ItemGroup>
+</Project>

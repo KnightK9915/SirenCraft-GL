@@ -7,7 +7,7 @@
 
 最终幻想14 的生产求解器。每按一下技能，它看着当前的球色和剩余资源重新算下一步，普通、收藏品、练级和高难配方用的是同一套东西。
 
-仓库里有求解器本体、国服 Dalamud 插件、一个能离线跑的模拟器，还有训练和评测用的全部代码。
+仓库里有求解器本体、国服 Dalamud 插件、不装卫月也能用的单机版、一个能离线跑的模拟器，还有训练和评测用的全部代码。
 
 ![21 组求解器 × 56 道配方](results/全景.png)
 
@@ -97,6 +97,28 @@ var reply = solve.InvokeFunc("""{ "recipe": 38253, "craftsmanship": 5700, "contr
 ```
 
 正在制作时，`SirenCraft.GetNextAction` 直接返回下一步的技能编号，`SirenCraft.AdviceChanged` 在建议变化时通知你。能直接抄的封装在[调用示例.cs](plugin/示例/调用示例.cs)。其他插件打不开自动按技能。
+
+## 单机版
+
+不想装卫月的话用这个。到 [单机版发布页](https://github.com/extrant/SirenCraft/releases/tag/desktop-v0.1.0) 下载压缩包，整个解压，开着游戏双击 `SirenCraft.exe`。不用另外装 .NET，只支持国服。
+
+窗口里的提示和插件是同一套。点一下大图标，游戏就用出这个技能；勾上“自动操作”会一直做到完成，间隔也能调。
+
+用之前先看这几条：
+
+- **点图标和自动操作都违反游戏条款，有封号风险。** 它们靠 Windows 消息钩子让游戏加载一个小模块（[hook.c](src/SirenCraft.Hook/native/hook.c)，一百行不到），由它调用游戏自己的“使用技能”函数。
+- 只看提示的话，它只读游戏内存，小模块不会进游戏。读内存同样不被条款允许，只是动静小一些。
+- 程序没有数字签名，又会往游戏里加载模块，杀毒软件可能报警。不放心就自己编译。
+- 别和插件的“自动按技能”同时开，两边会抢着按。
+
+游戏更新后它会自己重新找位置。每个位置都有好几条线索互相印证，对不上就停用，不会硬读。
+
+自己编译要多装一个带 C++ 的 Visual Studio：
+
+```powershell
+src\SirenCraft.Hook\native\build.cmd src\SirenCraft.Hook\bin\native
+python desktop/pack.py release
+```
 
 ## 还不行的地方
 

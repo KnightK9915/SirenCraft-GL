@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <UseWPF>true</UseWPF>
+    <!-- WPF 要用到系统的语言信息 -->
+    <InvariantGlobalization>false</InvariantGlobalization>
+    <SatelliteResourceLanguages>zh-Hans</SatelliteResourceLanguages>
+    <RootNamespace>SirenCraft.Desktop</RootNamespace>
+    <AssemblyName>SirenCraft.Desktop</AssemblyName>
+    <Version>0.1.0.0</Version>
+    <ApplicationIcon>icon.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\SirenCraft.Memory\SirenCraft.Memory.csproj" />
+    <ProjectReference Include="..\..\src\SirenCraft.Hook\SirenCraft.Hook.csproj" />
+    <Content Include="..\..\data\*.tsv;..\..\data\version.json" LinkBase="data" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\data\gearsets.json" LinkBase="data" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\data\client\*.tsv" LinkBase="data\client" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\data\solver\expert.net" LinkBase="data\solver" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\LICENSE;..\..\THIRD_PARTY_NOTICES.md;..\..\licenses\*" LinkBase="licenses" CopyToOutputDirectory="PreserveNewest" />
+    <Resource Include="icon.ico" />
+    <None Include="启动.cmd" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
