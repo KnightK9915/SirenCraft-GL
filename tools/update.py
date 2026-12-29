@@ -1,4 +1,4 @@
-"""版本更新流水线：下载新数据 -> 导出 -> 列出变化 -> 自检 -> 补练 -> 新旧对局 -> 没退步才换网。
+"""版本更新流水线：从国际服客户端导出 -> 列出变化 -> 自检 -> 补练 -> 新旧对局 -> 没退步才换网。
 
 用法: python -X utf8 -I tools/update.py [选项]
   --check            只看有没有新版本、有哪些变化，不补练、不改任何东西
@@ -6,19 +6,19 @@
   --force            数据没有变化也补练
   --net 文件         不补练，直接拿这张网来考
   --keep-net         只更新数据，不补练也不换网
-  --commit 提交号    用指定的数据版本，默认最新
+  --game 目录       游戏根目录或 game 目录，默认读取 XIVLauncher 配置
   --work 目录        中间文件放哪，默认 .update（可以随时删）
   --dry-run          走完全部流程，但最后不替换
 
 数据和网分开把关：数据是事实，自检通过就换；网要在新数据上对局，没退步才换。
 换之前先备份到 backup/，换完再自检一遍，不通过就还原。每次都写一份报告到 backup/。
-只用到 Python 标准库和 dotnet。只读公开的解包数据，不碰游戏。
+只用到 Python 标准库和 dotnet。只读本机游戏文件，需要国际服 Dalamud 的 Lumina.dll。
 """
 import argparse
-import concurrent.futures
+import tempfile
 import csv
 import datetime
-import hashlib
+from pathlib import Path
 import json
 import os
 import re
@@ -26,11 +26,9 @@ import shutil
 import subprocess
 import sys
 import time
-import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA = os.path.join(ROOT, "data")
-REPO = "thewakingsands/ffxiv-datamining-cn"
 CLI = os.path.join(ROOT, "src/SirenCraft.Cli/bin/Release/net10.0/sirencraft.dll")
 TRAIN = os.path.join(ROOT, "tools/train/bin/Release/net10.0/train.dll")
 # 由 build_data.py 生成的表；其余（球色概率、配装方案、代表配方）是人工整理的，照抄
@@ -50,17 +48,6 @@ def say(text=""):
     report.append(text)
 
 
-def fetch(url):
-    for attempt in range(4):
-        try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "data-updater"}), timeout=60) as r:
-                return r.read()
-        except OSError as e:
-            if attempt == 3:
-                raise Stop(f"下载失败：{url}（{e}）")
-            time.sleep(2 * (attempt + 1))
-
-
 def rows(directory, name):
     with open(os.path.join(directory, name), encoding="utf-8-sig", newline="") as f:
         return list(csv.DictReader(f, delimiter="\t"))
@@ -77,60 +64,28 @@ def run(*command, show=False):
     return p.wait(), lines
 
 
-# ---- 1. 下载 ----
-def latest(commit):
-    if commit:
-        c = json.loads(fetch(f"https://api.github.com/repos/{REPO}/commits/{commit}"))
-    else:
-        c = json.loads(fetch(f"https://api.github.com/repos/{REPO}/commits?per_page=1"))[0]
-    m = re.search(r"\d{4}\.\d\d\.\d\d\.\d{4}\.\d{4}", c["commit"]["message"])
-    if not m:
-        raise Stop(f"数据仓库最新提交没有写游戏版本：{c['commit']['message'][:80]}")
-    return c["sha"], m.group()
+def game_directory(path):
+    if not path:
+        config = Path(os.environ["APPDATA"]) / "XIVLauncher/launcherConfigV3.json"
+        if config.exists():
+            path = json.loads(config.read_text(encoding="utf-8-sig")).get("GamePath")
+    if not path:
+        raise Stop("请用 --game 指定国际服游戏目录")
+    game = Path(path).resolve()
+    if (game / "game/sqpack").is_dir():
+        game /= "game"
+    if not (game / "sqpack").is_dir() or not (game / "ffxivgame.ver").is_file():
+        raise Stop("找不到 sqpack 或 ffxivgame.ver，请核对 --game")
+    return game
 
 
-def download(sha, version, target):
-    """只下载导出用到的表，逐个核对 git 的内容校验值；已经下过且没坏的不再下。"""
-    source = open(os.path.join(ROOT, "tools/build_data.py"), encoding="utf-8").read()
-    names = sorted({n + ".csv" for n in re.findall(r'load\("(\w+)"\)', source)})
-    tree = {x["path"]: x["sha"] for x in json.loads(fetch(f"https://api.github.com/repos/{REPO}/git/trees/{sha}"))["tree"]}
-    missing = [n for n in names if n not in tree]
-    if missing:
-        raise Stop(f"数据仓库里少了这些表，可能改名了：{', '.join(missing)}")
-    os.makedirs(target, exist_ok=True)
-
-    def digest(body):
-        return hashlib.sha1(b"blob %d\0" % len(body) + body).hexdigest()
-
-    def one(name):
-        path = os.path.join(target, name)
-        if os.path.exists(path):
-            with open(path, "rb") as f:
-                if digest(f.read()) == tree[name]:
-                    return 0
-        body = fetch(f"https://raw.githubusercontent.com/{REPO}/{sha}/{name}")
-        if digest(body) != tree[name]:
-            raise Stop(f"{name} 下载后内容校验不对")
-        with open(path, "wb") as f:
-            f.write(body)
-        return len(body)
-
-    with concurrent.futures.ThreadPoolExecutor(6) as pool:
-        size = sum(pool.map(one, names))
-    with open(os.path.join(target, "SHA"), "w") as f:
-        f.write(f"{sha}\n{version}\n")
-    say(f"- 数据表 {len(names)} 张，新下载 {size / 1e6:.0f} MB，内容校验全部一致")
-
-
-# ---- 2. 导出 ----
 def export(source, target):
-    shutil.rmtree(target, ignore_errors=True)
     os.makedirs(os.path.join(target, "solver"))
     for name in os.listdir(DATA):
         if name not in GENERATED and os.path.isfile(os.path.join(DATA, name)):
             shutil.copy2(os.path.join(DATA, name), target)
     shutil.copy2(os.path.join(DATA, "solver/expert.net"), os.path.join(target, "solver"))
-    code, out = run(sys.executable, "-X", "utf8", "-I", os.path.join(ROOT, "tools/build_data.py"), source, target)
+    code, out = run(sys.executable, "-B", "-X", "utf8", "-I", os.path.join(ROOT, "tools/build_data.py"), "--local", target, source)
     if code:
         raise Stop("导出失败，多半是表的列变了，要改 tools/build_data.py：\n" + "\n".join(out[-6:]))
 
@@ -170,7 +125,7 @@ def changes(old, new):
         return {tuple(r[k] for k in key): r for r in rows(directory, name)}
 
     any_change = train = False
-    tables = [("recipes.tsv", ["id"], "配方", True), ("rlvl.tsv", ["rlvl"], "配方等级参数", True), ("actions.tsv", ["id"], "技能", True), ("gear.tsv", ["item"], "生产装备", True),
+    tables = [("recipes.tsv", ["id"], "配方", True), ("rlvl.tsv", ["rlvl"], "配方等级参数", True), ("action_ids.tsv", ["crp"], "职业技能映射", False), ("actions.tsv", ["id"], "技能", True), ("gear.tsv", ["item"], "生产装备", True),
               ("consumables.tsv", ["item", "hq"], "食物药品", False), ("materia.tsv", ["item"], "魔晶石", False), ("level_adjust.tsv", ["level"], "等级换算", True)]
     for name, key, label, matters in tables:
         a, b = index(old, name, key), index(new, name, key)
@@ -214,7 +169,7 @@ def swap(source, names, backup):
 
 def build(*projects):
     for p in projects:
-        code, out = run("dotnet", "build", os.path.join(ROOT, p), "-c", "Release", "-v", "q", "--nologo")
+        code, out = run("dotnet", "build", os.path.join(ROOT, p), "-c", "Release", "-v", "q", "--nologo", "-m:1", "-p:NuGetAudit=false")
         if code:
             raise Stop(f"{p} 编译失败：\n" + "\n".join(sorted({x for x in out if "error" in x})[:5]))
 
@@ -228,7 +183,7 @@ def main():
     a = argparse.ArgumentParser(add_help=False)
     a.add_argument("--check", action="store_true"); a.add_argument("--force", action="store_true"); a.add_argument("--dry-run", action="store_true"); a.add_argument("--keep-net", action="store_true")
     a.add_argument("--minutes", type=float, default=20); a.add_argument("--threads", type=int, default=max(1, (os.cpu_count() or 4) - 4))
-    a.add_argument("--net"); a.add_argument("--commit"); a.add_argument("--work", default=os.path.join(ROOT, ".update")); a.add_argument("--scale", default="1")
+    a.add_argument("--net"); a.add_argument("--game"); a.add_argument("--work", default=os.path.join(ROOT, ".update")); a.add_argument("--scale", default="1")
     a.add_argument("-h", "--help", action="store_true")
     o = a.parse_args()
     if o.help:
@@ -238,17 +193,19 @@ def main():
     with open(os.path.join(DATA, "version.json"), encoding="utf-8") as f:
         current = json.load(f)
     say(f"# 版本更新 {datetime.date.today()}\n")
-    sha, version = latest(o.commit)
-    say(f"现在用的数据：{current['game_version']}；数据仓库：{version}")
-    fresh = sha == current["commit"]
-    if fresh and not (o.force or o.net):
-        say("已经是最新，没有要做的。想照样补练就加 --force")
-        return 0
+    o.work = os.path.abspath(o.work)
+    game = game_directory(o.game)
+    version = (game / "ffxivgame.ver").read_text().strip()
+    say(f"当前数据 {current['game_version']}，本地国际服 {version}")
+    build("tools/LocalExport")
+    os.makedirs(o.work, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=o.work) as data:
+        return update(o, started, current, game, version, data)
 
-    say("\n## 数据")
-    csvs, data = os.path.join(o.work, "csv"), os.path.join(o.work, "data")
-    download(sha, version, csvs)
-    export(csvs, data)
+
+def update(o, started, current, game, version, data):
+    export(game, data)
+    fresh = (Path(data) / "version.json").read_bytes() == (Path(DATA) / "version.json").read_bytes()
     guessed = estimate_odds(data)
     if guessed:
         say(f"- **{len(guessed)} 种新的球色组合没有实测概率**，先用平均值估计：{guessed}。请多做几局，用实机记录修正 `condition_odds.tsv`")
@@ -259,15 +216,16 @@ def main():
     if o.check:
         return 0
 
-    build("src/SirenCraft.Cli", "tools/train")
+    build("src/SirenCraft.Cli")
     ok, out = selftest(data)
     say(f"- 新数据自检：{out[-1] if out else '没有输出'}")
     if not ok:
         raise Stop("自检没通过，规则或技能可能改了，要先改代码：\n" + "\n".join(x for x in out if x.startswith("失败"))[:2000])
 
-    replace = [n for n in GENERATED + ["condition_odds.tsv"] if changed or n == "version.json"]
+    replace = GENERATED + ["condition_odds.tsv"] if changed or not fresh or guessed else []
     passed = False
     if not o.keep_net and (o.net or o.force or matters):
+        build("tools/train")
         candidate = o.net
         if not candidate:
             say(f"\n## 补练\n从现在的网接着练 {o.minutes:g} 分钟，{o.threads} 个线程")
@@ -288,11 +246,11 @@ def main():
             replace.append("solver/expert.net")
 
     say("\n## 结果")
-    say("- 数据：" + (f"更新到 {version}" if changed else "没有变化"))
+    say("- 数据：" + (f"更新到 {version}" if changed or not fresh or guessed else "没有变化"))
     say("- 网络：" + ("没退步，换上新网" if passed else "保留旧网"))
     if o.dry_run:
         say("- 试运行，实际没有替换")
-    elif changed or passed or not fresh:
+    elif replace:
         backup = os.path.join(ROOT, "backup", f"{current['game_version'][:10]}-{datetime.datetime.now():%Y%m%d-%H%M%S}")
         swap(data, replace, backup)
         ok, out = selftest(DATA)
@@ -300,6 +258,7 @@ def main():
             swap(backup, replace, os.path.join(o.work, "rejected"))
             raise Stop("换上后自检没通过，已经还原：" + (out[-1] if out else ""))
         say(f"- 换上后自检：{out[-1]}；旧文件在 `{os.path.relpath(backup, ROOT)}`".replace("\\", "/"))
+    if not o.dry_run:
         build("src/SirenCraft.Cli", "plugin/SirenCraft.Plugin")
         say("- 插件已重新编译，在游戏里重新加载后生效")
     say(f"- 用时 {(time.time() - started) / 60:.0f} 分钟")

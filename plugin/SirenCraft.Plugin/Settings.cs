@@ -9,6 +9,10 @@ public enum SpecialistUse { Always, ExpertRecipesOnly, Never }
 public sealed class Settings : IPluginConfiguration
 {
     public int Version { get; set; } = 1;
+    public int Language { get; set; }
+    public bool CompactJournal { get; set; }
+    /// <summary>夜间配色</summary>
+    public bool Night { get; set; }
     public bool ShowHint { get; set; } = true;
     /// <summary>像象棋引擎那样显示求解器在想什么</summary>
     public bool ShowEngine { get; set; } = true;

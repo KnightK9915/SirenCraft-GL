@@ -1,8 +1,37 @@
-# SirenCraft
+# SirenCraft-GL
+
+[上游 SirenCraft](https://github.com/extrant/SirenCraft) 的国际服分支，提供五种界面语言，保留原版 IPC。下方评测成绩来自上游。
+
+## 插件语言
+
+输入 `/sirencraft` 在首行切换语言，设置立即保存。也可使用 `/sirencraft lang zh-cn`、`zh-tw`、`en`、`ja`、`ko`。语言只影响游戏内插件窗口和命令帮助，安装器简介、日志、离线命令行和 IPC 仍沿用原文。
+
+- 简体中文沿用上游名称。英文和日文通过 Lumina 按 ID 从本机客户端读取技能及配方成品名。
+- 繁中和韩文词表来自 [繁体中文客户端表](https://github.com/thewakingsands/ffxiv-datamining-tc) 和 [韩国客户端表](https://github.com/Ra-Workspace/ffxiv-datamining-ko/tree/refactor/csv)，使用 Item、Action、CraftAction、Addon 和 Status。游戏数据及名称归 SQUARE ENIX 所有。
+- 繁中原始表缺少 488 个成品名、Action 46843 和 Addon 14218，暂用对应简中名称转繁体。后续更新时优先用新版表覆盖。未收录的新物品在缺少区域译名时显示英文。
+- 在 `plugin/SirenCraft.Plugin/Locale` 维护译文。UI.txt 每行依次为键、简中、繁中、英文、日文、韩文，以竖线分隔。Regional.tsv 的列依次为表名、行 ID、繁中、韩文。两份资源随 DLL 内嵌，修改后需重新编译。
+- 运行 `python -X utf8 -I tools/check_locale.py` 检查占位符、键和词条覆盖率。构建 LocalExport 后可追加本地 sqpack 路径，核对日英制作状态名称。
+
+## 本机构建与更新
+
+安装 .NET 10 SDK、Python 3.10+ 与国际服 Dalamud API 15。使用 PowerShell 在项目根目录运行以下命令。
+
+```powershell
+python -B -X utf8 -I tools/update.py --keep-net
+```
+
+脚本从 XIVLauncher 配置读取游戏目录。也可以追加 `--game "D:\Games\FFXIV"`，指向含 game 的安装目录或 game 目录本身。`--check` 仅导出并比较差异，`--dry-run --keep-net` 还会运行自检。正常更新通过自检后才替换数据并构建插件，旧数据保存在 backup 目录。
+
+- 使用当前 Dalamud 的 Lumina 读取本机 sqpack 中的英文表，不改变客户端语言。表结构与 `tools/LocalExport/layout.json` 不匹配时停止，先核对字段再更新结构签名。
+- 配方、装备、食药、魔晶石按物品 ID 复用已有中文名，技能按技能 ID 复用中文名。缺少翻译时显示英文。请保留 data 中的名称来源、球色概率、配装、测试集和模型。
+- 从发行目录加载 `plugin/SirenCraft.Plugin/bin/Release/SirenCraft.dll`，保留同目录依赖及 data 子目录。内部名称沿用 SirenCraft，请勿与原版同时加载。
+- 先运行 `/sirencraft demo`，再用练习制作核对进展、品质、耐久、球色、技能高亮及复盘。自动按技能默认关闭。
+
+## 项目介绍
 
 最终幻想14 的生产求解器。每按一下技能，它看着当前的球色和剩余资源重新算下一步，普通、收藏品、练级和高难配方用的是同一套东西。
 
-仓库里有求解器本体、国服 Dalamud 插件、一个能离线跑的模拟器，还有训练和评测用的全部代码。
+仓库里有求解器本体、国际服 Dalamud 插件、一个能离线跑的模拟器，还有训练和评测用的全部代码。
 
 ![21 组求解器 × 56 道配方](results/全景.png)
 
@@ -55,13 +84,7 @@
 
 ## 插件
 
-需要国服 Dalamud（API 15）。打开 Dalamud 设置 → 实验性 → 自定义插件仓库，加上这条链接并保存，就能在插件列表里搜到 SirenCraft：
-
-```
-https://raw.githubusercontent.com/extrant/DalamudPlugins/main/pluginmaster.json
-```
-
-想自己编译的话，装好 .NET 10 SDK：
+已更新过数据时，可单独编译插件。
 
 ```powershell
 dotnet build plugin/SirenCraft.Plugin -c Release
@@ -95,7 +118,7 @@ var reply = solve.InvokeFunc("""{ "recipe": 38253, "craftsmanship": 5700, "contr
 
 - 90 级以上普通配方出高品质的概率，有人说 12%，有人说 25%，我们还没攒够数据，求解时先按 18% 算。
 - 必须有制作设施状态才能做的配方还不支持。
-- 只有国服数据。国际服要改插件的 SDK，数据也要重新导。
+- 游戏更新后需要重新导出本地数据，并核对制作界面和技能规则。
 
 ## 不进游戏也能玩
 
@@ -117,10 +140,10 @@ python -X utf8 -I tools/bench/run.py --bench <评测集目录> --runner <bench-r
 python -X utf8 -I tools/chart/charts.py --bench <评测集目录>
 ```
 
-想换成自己的网，`tools/train` 是训练程序，只用 CPU。游戏更新以后跑 `tools/update.py`，它会拉新数据、补练，再让新旧两张网对打，没退步才换。
+想换成自己的网，`tools/train` 是训练程序，只用 CPU。游戏更新以后跑 `tools/update.py`，它会从本地游戏导出数据、补练，再让新旧两张网对打，没退步才换。
 
 ## 感谢
 
-[icexiv-craft](https://github.com/icexiv/icexiv-craft) 是我们一路追着打的对手，评测集也是它的作者做的。[Artisan](https://github.com/PunishXIV/Artisan)、[Craftimizer](https://github.com/WorkingRobot/Craftimizer)、[raphael-rs](https://github.com/KonaeAkira/raphael-rs) 和 [Teamcraft](https://github.com/ffxiv-teamcraft/simulator) 帮我们核对了规则，数据来自 [ffxiv-datamining-cn](https://github.com/thewakingsands/ffxiv-datamining-cn)。具体用了什么见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+[icexiv-craft](https://github.com/icexiv/icexiv-craft) 是我们一路追着打的对手，评测集也是它的作者做的。[Artisan](https://github.com/PunishXIV/Artisan)、[Craftimizer](https://github.com/WorkingRobot/Craftimizer)、[raphael-rs](https://github.com/KonaeAkira/raphael-rs) 和 [Teamcraft](https://github.com/ffxiv-teamcraft/simulator) 帮我们核对了规则，上游中文名称来自 [ffxiv-datamining-cn](https://github.com/thewakingsands/ffxiv-datamining-cn)。具体用了什么见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
 代码用 MIT 许可。游戏数据和名称归 SQUARE ENIX 所有，本项目和它没有关系。
