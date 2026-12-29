@@ -129,7 +129,8 @@ public static class Encoder
         if (a.QuickInnovationLeft > 0) On(Quick, index, weight);
         if (a.MaterialMiracleLeft > 0) On(MiracleLeft + Math.Min(MaxCharges, (int)a.MaterialMiracleLeft), index, weight);
         if (a.SteadyHandLeft > 0) On(SteadyLeft + Math.Min(MaxCharges, (int)a.SteadyHandLeft), index, weight);
-        if (a.SteadyHand > 0) On(SteadyHand + a.SteadyHand, index, weight);
+        // 网络训练时稳手最多 3 次，4、5 次没见过，按 3 次估；重新训练后可以去掉
+        if (a.SteadyHand > 0) On(SteadyHand + Math.Min(3, (int)a.SteadyHand), index, weight);
         if (a.MaterialMiracleMs > 0) Miracle.Add(a.MaterialMiracleMs / 1250f, index, weight, ref n);
         // 不带增益时一下就能做完：制作、模范制作、坯料制作
         if (left * 100L <= s.BaseProgress * 120L) On(Finishers, index, weight);

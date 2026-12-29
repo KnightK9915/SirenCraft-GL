@@ -18,6 +18,8 @@ public static class CraftTracker
         MaterialMiracleMs = s.MaterialMiracleMs > 0 ? 1 : 0, Expedience = (byte)(s.Expedience > 0 ? 1 : 0),
     };
 
+    private static byte Spent(byte left, bool used) => used && left > 0 ? (byte)(left - 1) : left;
+
     /// <param name="before">上一步的完整状态</param>
     /// <param name="seen">现在看到的状态，看不到的字段随意</param>
     /// <param name="hint">刚才建议的技能：几个技能结果看起来一样时优先认它</param>
@@ -46,7 +48,9 @@ public static class CraftTracker
         // 解释不了：以看到的为准，看不到的沿用上一步，连击当作已断
         return new(CraftAction.None, false, seen with
         {
-            Combo = Combo.None, MaterialMiracleLeft = before.MaterialMiracleLeft, SteadyHandLeft = before.SteadyHandLeft, CarefulObservationLeft = before.CarefulObservationLeft, QuickInnovationLeft = before.QuickInnovationLeft,
+            Combo = Combo.None,
+            // 任务技能的增益从无到有、或变多，只可能是刚用掉一次
+            MaterialMiracleLeft = Spent(before.MaterialMiracleLeft, miracle), SteadyHandLeft = Spent(before.SteadyHandLeft, seen.SteadyHand > before.SteadyHand), CarefulObservationLeft = before.CarefulObservationLeft, QuickInnovationLeft = before.QuickInnovationLeft,
             HeartAndSoulReady = before.HeartAndSoulReady && !seen.HeartAndSoulActive, TrainedPerfectionReady = before.TrainedPerfectionReady && !seen.TrainedPerfectionActive,
         });
     }

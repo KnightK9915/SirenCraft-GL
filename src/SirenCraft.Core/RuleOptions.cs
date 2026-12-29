@@ -15,8 +15,8 @@ public sealed record RuleOptions
     public bool LooseAdvancedTouchCombo { get; init; }
     /// <summary>不消耗作业次数的技能也会打断连击。</summary>
     public bool FreeActionsBreakCombo { get; init; } = true;
-    /// <summary>长持续也延长宇宙稳手（3 变 5）。默认取保守的一边。</summary>
-    public bool PrimedExtendsSteadyHand { get; init; }
+    /// <summary>长持续也延长宇宙稳手（3 变 5）。2026-12-29 在国服实机看到：长持续时使用，下一步显示 5 次。</summary>
+    public bool PrimedExtendsSteadyHand { get; init; } = true;
     /// <summary>奇迹之材使用后当场改变制作状态，否则等下一次作业。</summary>
     public bool MiracleChangesConditionAtOnce { get; init; } = true;
     /// <summary>不消耗作业次数的技能会清掉良机（Artisan 的做法），否则保留。客户端文字倾向保留，没有实测。</summary>

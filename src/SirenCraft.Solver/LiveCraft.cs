@@ -146,6 +146,12 @@ public sealed class LiveCraft(SolveService service, bool background = true)
                 }
                 _busyMs = 0;
             }
+            // 任务技能还剩几次以游戏显示的为准；只往下改，因为刚用完的一瞬间游戏可能还没扣
+            if (!now.Busy && _busyMs == 0 && now.MissionCharges is { } charges && (State.SteadyHandLeft > charges || State.MaterialMiracleLeft > charges))
+            {
+                State = State with { SteadyHandLeft = (byte)Math.Min(State.SteadyHandLeft, charges), MaterialMiracleLeft = (byte)Math.Min(State.MaterialMiracleLeft, charges) };
+                redo = true;
+            }
             if (_asked != null && !redo) Collect(); else Think();
             if (started) Foresee();
             return;
@@ -249,9 +255,10 @@ public sealed class LiveCraft(SolveService service, bool background = true)
         // 界面刚打开时数值可能还没刷新完，看着不像第一步就先等等
         if (!FromStart && now.Time - _changedAt < SettleMs) { (Recipe, Spec, Who, _advisor, Notice) = (null, null, null, null, null); return; }
         // 中途接手看不到用过哪些一次性技能，当作都用过了，免得建议按不出来的
-        State = FromStart ? first with { Quality = now.State.Quality } : now.State with { MaterialMiracleLeft = first.MaterialMiracleLeft, SteadyHandLeft = first.SteadyHandLeft };
+        var known = now.MissionCharges != null;
+        State = FromStart ? first with { Quality = now.State.Quality } : now.State with { MaterialMiracleLeft = known ? first.MaterialMiracleLeft : (byte)0, SteadyHandLeft = known ? first.SteadyHandLeft : (byte)0 };
         Game = new(Recipe, Spec);
-        if (!FromStart) Notice ??= "中途接手，专家技能和工匠的绝技当作已用过";
+        if (!FromStart) Notice ??= "中途接手，看不到用没用过的技能当作已用过";
         Think();
     }
 

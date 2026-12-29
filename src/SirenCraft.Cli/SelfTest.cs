@@ -24,6 +24,7 @@ static class SelfTest
         Tracker(data);
         Service(data);
         Live(data);
+        Mission(data);
         Auto(data);
         Console.WriteLine($"自检：通过 {_passed}，失败 {_failed}");
         return _failed == 0 ? 0 : 1;
@@ -171,6 +172,67 @@ static class SelfTest
         Console.WriteLine($"前期 / 中期 / 后期的步数：{string.Join(" / ", phases)}");
         Console.WriteLine($"逐帧跟踪：{crafts} 局 {presses} 次按键（奇迹之材期间 {miracles} 次），跟丢 {wrong}，没有建议 {missing}，结果不符 {mismatched}");
     }
+    /// <summary>宇宙稳手的次数：实机里长持续时使用给 5 次，按 3 次算会认不出，次数就一直不扣，用完了还在推荐。</summary>
+    private static void Mission(GameData data)
+    {
+        const int id = 37742; // 只给一次宇宙稳手
+        if (!data.Recipes.ContainsKey(id)) return;
+        var service = SolveService.Load(data.Directory);
+        var who = new SolveRequest { Recipe = id, Craftsmanship = 5833, Control = 5449, Cp = 649 };
+        var s = service.Prepare(who).Spec;
+        var start = Simulator.Initial(s);
+        Equal("稳手·开局次数", start.SteadyHandLeft, (byte)1);
+        var before = Play(s, start, CraftAction.Reflect, CraftAction.Manipulation, CraftAction.Veneration) with { Condition = Condition.Primed };
+
+        LiveCraft Watch(out Action<CraftState, int?, bool, int> see)
+        {
+            var (live, time) = (new LiveCraft(service, background: false), 1000L);
+            see = (st, charges, busy, frames) => { for (var i = 0; i < frames; i++, time += 16) live.Update(new(who, CraftTracker.Visible(st), (s.MaxProgress, s.MaxQuality, s.MaxDurability), busy, 0, false, charges, time)); };
+            return live;
+        }
+
+        // 中途接手：看得到次数就用看到的，看不到就当作用过了
+        foreach (var (charges, left) in new[] { ((int?)null, 0), (0, 0), (1, 1) })
+        {
+            var taken = Watch(out var see);
+            see(before, charges, false, 80);
+            Equal($"稳手·中途接手（游戏剩余 {charges?.ToString() ?? "读不到"}）", (int)taken.State.SteadyHandLeft, left);
+        }
+
+        // 从开局走到长持续，用掉稳手。给 5 次认得出；给别的数认不出，也要扣
+        foreach (var given in new byte[] { 5, 4 })
+            foreach (var readable in new[] { true, false })
+            {
+                var live = Watch(out var see);
+                int? Left(int n) => readable ? n : null;
+                var st = start;
+                see(st, Left(1), false, 80);
+                foreach (var a in new[] { CraftAction.Reflect, CraftAction.Manipulation, CraftAction.Veneration })
+                {
+                    see(st, Left(1), true, 60);
+                    st = Simulator.Apply(s, st, a, true, a == CraftAction.Veneration ? Condition.Primed : Condition.Normal);
+                    see(st, Left(1), false, 80);
+                }
+                Equal("稳手·用之前", (int)live.State.SteadyHandLeft, 1);
+                see(st, Left(1), true, 60);
+                var after = Simulator.Apply(s, st, CraftAction.SteadyHand, true, Condition.Normal);
+                Equal("稳手·长持续时给几次", after.SteadyHand, (byte)5);
+                after.SteadyHand = given;
+                see(after, Left(0), false, 80);
+                var name = $"稳手·用后（给 {given} 次，{(readable ? "读得到" : "读不到")}剩余）";
+                Equal(name + "认出", live.Steps[^1].Action, given == 5 ? CraftAction.SteadyHand : CraftAction.None);
+                Equal(name + "剩余", (int)live.State.SteadyHandLeft, 0);
+                Check(name + "不再推荐", live.Advice is { Ok: true } x && x.Action != CraftAction.SteadyHand && x.Options.All(o => o.Action != CraftAction.SteadyHand));
+            }
+
+        // 不知为何没扣到，但游戏显示已经是 0：以游戏为准
+        var late = Watch(out var show);
+        show(start, 1, false, 80);
+        show(start, 0, false, 5);
+        Equal("稳手·以游戏剩余为准", (int)late.State.SteadyHandLeft, 0);
+        Check("稳手·以游戏剩余为准，重算建议", late.Advice is { Ok: true } y && y.Options.All(o => o.Action != CraftAction.SteadyHand));
+    }
+
     private static CraftOutcome _expected;
 
     /// <summary>

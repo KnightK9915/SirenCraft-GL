@@ -113,7 +113,7 @@ public sealed class Explorer(Curriculum curriculum)
         else if (!s.Expert && r.Next(4) == 0) st.Condition = r.Next(6) == 0 ? Condition.Poor : Planner.CertainlyNormal;
         else if (r.Next(6) == 0 && s.ConditionOdds[(int)Condition.GoodOmen] > 0) st.Condition = Condition.Good;
         if (st.MaterialMiracleLeft < s.MaterialMiracleCharges && r.Next(2) == 0) (st.MaterialMiracleMs, st.Condition) = (1250 * (1 + r.Next(36)), Condition.Normal);
-        if (st.SteadyHandLeft < s.SteadyHandCharges && r.Next(2) == 0) st.SteadyHand = (byte)(1 + r.Next(3));
+        if (st.SteadyHandLeft < s.SteadyHandCharges && r.Next(2) == 0) st.SteadyHand = (byte)(1 + r.Next(5));
         st.TrainedPerfectionActive = s.Level >= ActionInfo.Of(CraftAction.TrainedPerfection).Level && !st.TrainedPerfectionReady && r.Next(8) == 0;
         if (s.Specialist)
         {
