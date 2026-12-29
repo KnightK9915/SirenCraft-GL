@@ -1,4 +1,3 @@
-using Dalamud.Interface.Utility;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility.Raii;
 using Dalamud.Interface.Windowing;
@@ -34,14 +33,14 @@ public sealed class RecordsWindow(Recorder recorder, GameData data)
         var count = recorder.Crafts;
         if (_confirm != count || recorder.Saving) Cancel();
         using (ImRaii.Disabled(count == 0 || recorder.Saving))
-        using (ImRaii.PushColor(ImGuiCol.Text, HintWindow.Warning))
+        using (ImRaii.PushColor(ImGuiCol.Text, Journal.Red))
             if (ImGui.Button(L.T("Clear"))) { _confirm = count; _failed = false; }
         if (_confirm is { } n)
         {
-            ImGui.TextColored(HintWindow.Warning, L.F("ConfirmClear", n));
+            ImGui.TextColored(Journal.Red, L.F("ConfirmClear", n));
             if (ImGui.Button(L.T("Cancel"))) Cancel();
             ImGui.SameLine();
-            using var red = ImRaii.PushColor(ImGuiCol.Text, HintWindow.Warning);
+            using var red = ImRaii.PushColor(ImGuiCol.Text, Journal.Red);
             if (ImGui.Button(L.T("ConfirmDelete")))
             {
                 Cancel();
@@ -50,7 +49,7 @@ public sealed class RecordsWindow(Recorder recorder, GameData data)
                 _selected = _stepPage = 0;
             }
         }
-        if (_failed) ImGui.TextColored(HintWindow.Warning, L.T("ArchiveError"));
+        if (_failed) ImGui.TextColored(Journal.Red, L.T("ArchiveError"));
     }
 
     private static int Pager(string id, int page, int pages)
@@ -69,7 +68,8 @@ public sealed class RecordsWindow(Recorder recorder, GameData data)
 
     public override void Draw()
     {
-        var width = (L.Language == 2 ? 600 : 515) * ImGuiHelpers.GlobalScale;
+        Journal.Page();
+        var width = (L.Language == 2 ? 600 : 515) * Journal.S;
         if (_rows.Length != recorder.Crafts)
         {
             var old = _rows.ElementAtOrDefault(_selected);
@@ -102,15 +102,15 @@ public sealed class RecordsWindow(Recorder recorder, GameData data)
             CraftOutcome.Completed => "Made", CraftOutcome.BelowRequirement => "Partial",
             CraftOutcome.Broken => "Failed", _ => "Interrupted"
         };
-        ImGui.TextUnformatted($"{L.T(result)}   ·   {L.F("Steps", craft.Steps.Count)}");
+        Journal.Section($"{L.T(result)}   ·   {L.F("Steps", craft.Steps.Count)}", width);
         ImGui.TextUnformatted($"{L.T("Quality")}  {craft.Quality} / {craft.MaxQuality}     {L.T(craft.Auto ? "Automatic" : "Manual")}");
         _stepPage = Pager("steps", _stepPage, (craft.Steps.Count + StepPageSize - 1) / StepPageSize);
         using var table = ImRaii.Table("##history", 4, ImGuiTableFlags.RowBg, new(width, 0));
         if (!table) return;
-        ImGui.TableSetupColumn("#", ImGuiTableColumnFlags.WidthFixed, 32 * ImGuiHelpers.GlobalScale);
+        ImGui.TableSetupColumn("#", ImGuiTableColumnFlags.WidthFixed, 32 * Journal.S);
         ImGui.TableSetupColumn(L.T("Action"), ImGuiTableColumnFlags.WidthStretch);
         ImGui.TableSetupColumn(L.T("Suggested"), ImGuiTableColumnFlags.WidthStretch);
-        ImGui.TableSetupColumn(L.T("NextState"), ImGuiTableColumnFlags.WidthFixed, 125 * ImGuiHelpers.GlobalScale);
+        ImGui.TableSetupColumn(L.T("NextState"), ImGuiTableColumnFlags.WidthFixed, 125 * Journal.S);
         ImGui.TableHeadersRow();
         for (var i = _stepPage * StepPageSize; i < Math.Min(craft.Steps.Count, (_stepPage + 1) * StepPageSize); i++)
         {
@@ -121,7 +121,7 @@ public sealed class RecordsWindow(Recorder recorder, GameData data)
             ImGui.TableNextColumn();
             var label = L.Skill(step.Action);
             if (step.Success) ImGui.TextUnformatted(label);
-            else ImGui.TextColored(HintWindow.Warning, label + " " + L.T("Failed"));
+            else ImGui.TextColored(Journal.Red, label + " " + L.T("Failed"));
             ImGui.TableNextColumn();
             ImGui.TextUnformatted(step.Suggested == CraftAction.None ? "-" : L.Skill(step.Suggested));
             ImGui.TableNextColumn();

@@ -12,11 +12,13 @@ public sealed class ReviewWindow : Window
     private readonly SolveService _service;
     private readonly EnginePanel _panel;
     private Demo? _demo;
+    private bool _expanded = true;
+    private SolveReply? _suggestion;
 
     public ReviewWindow(LiveCraft live, SolveService service, EnginePanel panel) : base("SirenCraft 复盘###SirenCraftReview", ImGuiWindowFlags.AlwaysAutoResize) => (_live, _service, _panel) = (live, service, panel);
 
     public void Review() => (_demo, IsOpen) = (null, true);
-    public void Demonstrate() => (_demo, IsOpen) = (new(_service), true);
+    public void Demonstrate() => (_demo, IsOpen, _suggestion) = (new(_service), true, null);
 
     public override void PreDraw() => WindowName = $"SirenCraft {L.T("Review")}###SirenCraftReview";
 
@@ -27,17 +29,29 @@ public sealed class ReviewWindow : Window
 
     public override void Draw()
     {
+        Journal.Page();
+        var demo = _demo?.Live;
         var game = _demo?.Live.Game ?? (_demo == null ? _live.Game : null);
         if (game == null) { ImGui.TextUnformatted(_demo != null ? L.T("Busy") : L.T("NoHistory")); return; }
         ImGui.TextUnformatted((_demo != null ? L.T("Simulation") + " · " : "") + L.Item(game.Recipe));
-        if (L.Language == 0) ImGui.SameLine();
+        var playing = demo?.Spec != null && !Simulator.IsFinished(demo.Spec, demo.State);
+        if (playing) Journal.Rule(Journal.Width);
+        if (playing && demo != null)
+        {
+            if (demo.Advice != null) _suggestion = demo.Advice;
+            if (_suggestion is { } a && a.Step == demo.State.Step) Journal.Recommendation(_panel, demo, a);
+            else Journal.Waiting(demo);
+            if (_expanded) _panel.Draw(game, demo, 6);
+            if (Journal.Footer(_expanded)) _expanded = !_expanded;
+            return;
+        }
         ImGui.TextDisabled(game.Outcome switch
         {
             CraftOutcome.InProgress => L.F("Step", game.Steps.Count + 1),
             CraftOutcome.Completed => L.F("Completed", game.Steps.Count, game.Quality, game.Spec.MaxQuality),
             _ => L.F("Broken", game.Steps.Count),
         });
-        _panel.Draw(game, _demo is { Live.Spec: not null } ? _demo.Live : null, _demo != null ? 6 : 60);
+        _panel.Draw(game, null, 60);
     }
 }
 

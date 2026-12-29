@@ -80,6 +80,11 @@ internal static class L
             else { ranges.Add(c); ranges.Add(c); }
         }
         ranges.Add(0);
+        Journal.Display = atlas.NewDelegateFontHandle(t => t.OnPreBuild(pre =>
+        {
+            pre.Font = pre.AddDalamudAssetFont(DalamudAsset.NotoSansCjkMedium,
+                new SafeFontConfig { SizePx = Journal.DisplaySize, GlyphRanges = ranges.ToArray() });
+        }));
         return atlas.NewDelegateFontHandle(t => t.OnPreBuild(pre =>
         {
             pre.Font = pre.AddDalamudAssetFont(DalamudAsset.NotoSansCjkRegular,

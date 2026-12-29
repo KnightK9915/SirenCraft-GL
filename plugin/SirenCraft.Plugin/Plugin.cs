@@ -38,6 +38,9 @@ public sealed class Plugin : IDalamudPlugin
         _settings = pi.GetPluginConfig() as Settings ?? new();
         _service = SolveService.Load(Path.Combine(pi.AssemblyLocation.DirectoryName!, "data"));
         _font = L.Init(excel, _service.Data, _settings.Language, pi.UiBuilder.FontAtlas);
+        Journal.Sheet = textures.GetFromManifestResource(typeof(Plugin).Assembly, "SirenCraft.Plugin.Assets.paper.jpg");
+        Journal.NightSheet = textures.GetFromManifestResource(typeof(Plugin).Assembly, "SirenCraft.Plugin.Assets.paper-night.jpg");
+        Journal.Night = _settings.Night;
         _reader = new(gui, condition, objects, player, unlocks, excel, _service.Data, _settings);
         _live = new(_service);
         _recorder = new(Path.Combine(pi.GetPluginConfigDirectory(), "records"), log);
@@ -48,8 +51,8 @@ public sealed class Plugin : IDalamudPlugin
         var panel = new EnginePanel(textures, excel, _service.Data);
         _review = new(_live, _service, panel);
         _records = new(_recorder, _service.Data);
-        _windows.AddWindow(_records);
         _settingsWindow = new(_settings, _recorder, _auto, _review, _records, Save);
+        _windows.AddWindow(_records);
         _windows.AddWindow(new HintWindow(_live, _settings, gui, panel, _auto, Save));
         _windows.AddWindow(_review);
         _windows.AddWindow(new PrepareWindow(_reader, _settings, gui));
@@ -95,6 +98,7 @@ public sealed class Plugin : IDalamudPlugin
 
     private void Draw()
     {
+        using (new Journal.Theme())
         using (_font.Push()) _windows.Draw();
         if (_settings.HighlightHotbar && _live.Advice is { Ok: true } a) _hotbars.Highlight(a.Action);
     }
@@ -118,6 +122,11 @@ public sealed class Plugin : IDalamudPlugin
             }
             _settingsWindow.IsOpen = true;
         }
+        else if (what is "夜间" or "night" or "日间" or "day")
+        {
+            _settings.Night = Journal.Night = what is "夜间" or "night";
+            Save();
+        }
         else if (what is "记录" or "records") _records.Open();
         else if (what is "演示" or "demo") _review.Demonstrate();
         else if (what is "复盘" or "review") _review.Review();
@@ -134,6 +143,7 @@ public sealed class Plugin : IDalamudPlugin
         _pi.UiBuilder.OpenConfigUi -= OpenSettings;
         _pi.UiBuilder.OpenMainUi -= OpenSettings;
         _windows.RemoveAllWindows();
+        Journal.Display.Dispose();
         _font.Dispose();
         _ipc.Dispose();
     }
