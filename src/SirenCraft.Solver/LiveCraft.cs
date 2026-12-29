@@ -45,8 +45,8 @@ public sealed class LiveCraft(SolveService service, bool background = true)
     private int _sheetsAtBusy, _foreseenAt;
     /// <summary>技能一起手就先算好的下一步，按可能出现的状态和图纸张数存</summary>
     private volatile ConcurrentDictionary<(CraftState, int), SolveReply> _ahead = [];
-    /// <summary>往后看几层。动画期间在后台算，等得起，所以都看 3 层</summary>
-    public int SearchDepth { get; init; } = 3;
+    /// <summary>往后看几层</summary>
+    public int SearchDepth { get; init; } = 2;
     private SolveRequest? _asked;
     private Task<SolveReply>? _thinking;
 

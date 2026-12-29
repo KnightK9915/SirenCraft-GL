@@ -21,8 +21,8 @@ GROUPS = [
     ["craftzero-192", "artisan-expert", "artisan-standard", "craftimizer-step-50ms", "ruri-cs-search", "ruri-g1-onnx"],
     ["raphael-optimal", "raphael-backload", "craftimizer-macro", "bestcraft-dp", "crafty"],
     ["advancedtouch", "teamcraft", "fco", "ffxiv-python-craft"]]
-OURS = ["sirencraft", "sirencraft-2ply"]
-NAMES = {"sirencraft": "SirenCraft", "sirencraft-2ply": "SirenCraft 只看 2 层", "icexiv-sh-det-50ms": "icexiv SH-Det 50ms", "icexiv-sh-det-20ms": "icexiv SH-Det 20ms", "icexiv-puct-20ms": "icexiv PUCT 20ms", "icexiv-pure-rl": "icexiv Pure RL",
+OURS = ["sirencraft", "sirencraft-3ply"]
+NAMES = {"sirencraft": "SirenCraft", "sirencraft-3ply": "SirenCraft 看 3 层", "icexiv-sh-det-50ms": "icexiv SH-Det 50ms", "icexiv-sh-det-20ms": "icexiv SH-Det 20ms", "icexiv-puct-20ms": "icexiv PUCT 20ms", "icexiv-pure-rl": "icexiv Pure RL",
          "icexiv-heuristic-20ms": "icexiv Heuristic 20ms", "craftzero-192": "CraftZero 192", "artisan-expert": "Artisan 高难", "artisan-standard": "Artisan 普通", "craftimizer-step-50ms": "Craftimizer 逐步 50ms", "ruri-cs-search": "RURI-Craft 搜索 150ms",
          "ruri-g1-onnx": "RURI-Craft G1", "raphael-optimal": "Raphael 最优", "raphael-backload": "Raphael 后置品质", "craftimizer-macro": "Craftimizer 宏", "bestcraft-dp": "BestCraft", "crafty": "Crafty",
          "advancedtouch": "AdvancedTouch", "teamcraft": "Teamcraft", "fco": "FCO", "ffxiv-python-craft": "FFxivPythonCraft"}
@@ -185,7 +185,7 @@ def table(d):
     lo, hi = bootstrap([p - q for p, q in zip(x, y)])
     page("分区", f"头部对比：高难 19 题 {mean(x):.1f}% 对 {mean(y):.1f}%", "按版本分区的达标率（%），白线是每列最高的，一位小数相同算并列",
          f'{css}<table><tr><th class=name style="width:220px"></th>{head}</tr>{body}</table>',
-         [f"高难比 icexiv 最强档高 {mean(x) - mean(y):.1f} 个百分点，按配方配对重采样的 95% 区间 [{lo:+.1f}, {hi:+.1f}]。icexiv 和 CraftZero 是 craft-solver-bench 公布的成绩。SirenCraft 默认看 3 层。"], 680)
+         [f"高难比 icexiv 最强档高 {mean(x) - mean(y):.1f} 个百分点，按配方配对重采样的 95% 区间 [{lo:+.1f}, {hi:+.1f}]。icexiv 和 CraftZero 是 craft-solver-bench 公布的成绩。SirenCraft 默认看 2 层。"], 680)
     return mean(x) - mean(y), lo, hi
 
 
@@ -241,7 +241,7 @@ def cost(d):
     below = [p for p in points if p[1] < low]
     points = [p for p in points if p[1] >= low]
     ms = lambda v: f"{v / 1000:.2f} 秒" if v >= 1000 else f"{v:.0f} 毫秒" if v >= 10 else f"{v:.1f} 毫秒"
-    short = lambda s: {"sirencraft": "SirenCraft 3 层", "sirencraft-2ply": "SirenCraft 2 层", "craftzero-192": "CraftZero"}.get(s) or d.name(s).replace("icexiv ", "")
+    short = lambda s: {"sirencraft": "SirenCraft 2 层", "sirencraft-3ply": "SirenCraft 3 层", "craftzero-192": "CraftZero"}.get(s) or d.name(s).replace("icexiv ", "")
     panels = [("峰值内存（对数）", 3, True, 4, 6000, [(4, "4 MB"), (16, "16 MB"), (64, "64 MB"), (256, "256 MB"), (1024, "1 GB"), (4096, "4 GB")], mem),
               ("高难每局 CPU 时间（对数）", 4, True, 1.5, 12000, [(3, "3 毫秒"), (10, "10"), (30, "30"), (100, "100"), (300, "300"), (1000, "1 秒"), (3000, "3 秒")], ms),
               ("高难每局步数", 5, False, 41, 45, [(v, str(v)) for v in range(41, 46)], lambda v: f"{v:.1f} 步")]
@@ -285,8 +285,8 @@ def cost(d):
                 raise SystemExit(f"{title}：{name} 没有地方放字")
             placed.append(box)
             out.append(f'<text x="{sx}" y="{sy - 3}" fill="{"#fff" if us else "#dfe3ea"}" font-size="15.5" text-anchor="{anchor}" font-weight="{750 if us else 500}" paint-order="stroke" stroke="#1b1d25" stroke-width="5">{name}</text><text x="{sx}" y="{sy + 15}" fill="{"#fff" if us else "#b4bac6"}" font-size="14.5" text-anchor="{anchor}" paint-order="stroke" stroke="#1b1d25" stroke-width="5">{value}</text>')
-    three, two = points[0], points[1]
-    page("开销", f"开销：只看 2 层时高难每局用 {ms(two[4])} CPU，看 3 层用 {ms(three[4])}", f"纵轴是高难 19 题达标率（%），只画 {low} 以上，越靠左上越好。第一格的淡竖线是按配方重采样的 95% 区间",
+    two, three = points[0], points[1]
+    page("开销", f"开销：高难每局用 {ms(two[4])} CPU，多看一层要 {ms(three[4])}", f"纵轴是高难 19 题达标率（%），只画 {low} 以上，越靠左上越好。第一格的淡竖线是按配方重采样的 95% 区间",
          f'<svg width="1312" height="{top + H + 36}" overflow="visible">{"".join(out)}</svg>',
          [f"达标率不到 {low}% 没画：" + "，".join(f"{d.name(p[0])} {p[1]:.1f}%{'（只支持 13 题）' if p[0] == 'artisan-expert' else ''}" for p in below) + "。",
           "SirenCraft 和 icexiv 的开销在同一台 Windows 机器上量，单线程；icexiv 的达标率和 CraftZero 的全部数据是 craft-solver-bench 公布的。"], 880)
@@ -300,7 +300,7 @@ def gear():
             for r in csv.DictReader(f, delimiter="\t"):
                 out.setdefault(r["policy"], []).append(r)
         return out
-    solvers = [("SirenCraft", "siren3", "#ffffff"), ("icexiv SH-Det 20ms", "ice-shdet20", "#4aa8ff"), ("Artisan", "artisan", "#ff9a3c")]
+    solvers = [("SirenCraft", "siren2", "#ffffff"), ("icexiv SH-Det 20ms", "ice-shdet20", "#4aa8ff"), ("Artisan", "artisan", "#ff9a3c")]
     out = []
     for g, (level, title) in enumerate(((0, "当级混搭装"), (10, "装备低 10 级"), (20, "装备低 20 级"))):
         d = {**rows(f"低{level}级-SirenCraft-Artisan.tsv"), **rows(f"低{level}级-icexiv.tsv")}
@@ -315,7 +315,7 @@ def gear():
                 out.append(f'<text x="{x0}" y="{yy + 14}" fill="{"#fff" if i == 0 else "#c3c8d2"}" font-size="15" font-weight="{750 if i == 0 else 400}">{name}</text><rect x="{x0 + 150}" y="{yy + 2}" width="205" height="15" rx="3" fill="#262a35"/><rect x="{x0 + 150}" y="{yy + 2}" width="{v * 2.05:.1f}" height="15" rx="3" fill="{color}"/><text x="{x0 + 362}" y="{yy + 14}" fill="#eef0f4" font-size="15" font-weight="{750 if i == 0 else 400}">{v:.1f}</text>')
     page("低装", "装备跟不上时：够不到满分就退一档", "17 道 20～99 级的配方，混搭装、不镶嵌、不吃食药（%）。奖励按收藏品档位或 HQ 率折算，做坏算 0",
          f'<svg width="1312" height="425" overflow="visible">{"".join(out)}</svg>',
-         ["在 SirenCraft 的模拟器里打。SirenCraft、Artisan 每题 150 局，icexiv 每题 40 局。icexiv 只冲满分：装备低 20 级时满分率比我们高，但做坏的也多。"], 640)
+         ["在 SirenCraft 的模拟器里打。SirenCraft、Artisan 每题 150 局，icexiv 每题 40 局。icexiv 只冲满分：装备跟不上时满分率比我们高，但做坏的也多。"], 640)
 
 
 if __name__ == "__main__":

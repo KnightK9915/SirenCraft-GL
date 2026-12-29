@@ -38,7 +38,7 @@ public sealed record SolveRequest
     public int InitialQuality { get; init; }
     /// <summary>还有几张能工巧匠图纸，不给表示够用</summary>
     public int? Delineations { get; init; }
-    /// <summary>往后看几层，2 或 3；0 表示自动：普通配方 3 层，高难 2 层。高难看 3 层稍强，但每步要十几毫秒</summary>
+    /// <summary>往后看几层，2 或 3；0 表示默认的 2 层。3 层在高难上每步要十几毫秒，成功率几乎一样</summary>
     public int Depth { get; init; }
     /// <summary>当前状态；不给表示刚开始</summary>
     public StateDto? State { get; init; }

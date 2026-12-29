@@ -5,8 +5,8 @@ using SirenCraft.Core;
 using SirenCraft.Solver;
 
 // craft-solver-bench（MIT，github.com/icexiv/craft-solver-bench）的适配器：标准输入一行一问，标准输出一行一答。
-// 用法: sirencraft-bench [--depth 3]
-var depth = args is ["--depth", var d] ? int.Parse(d) : 3;
+// 用法: sirencraft-bench [--depth 2]
+var depth = args is ["--depth", var d] ? int.Parse(d) : 2;
 var root = Path.Combine(AppContext.BaseDirectory, "data");
 var data = new GameData(root);
 var planner = new Planner(ValueNet.Load(Path.Combine(root, "solver", "expert.net"))) { Inner = 2 };

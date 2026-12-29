@@ -75,7 +75,7 @@ static void Help() => Console.WriteLine("""
       translate 列出交给 Artisan 的配方参数
       foreign  在 craft-solver-bench 的模拟器里打，并逐步比对规则  --referee 程序 --dataset 配方文件
       macro    用固定手法核对评测场  --actions 技能,技能,…
-    打法: siren1 / siren2 / siren3（和插件相同）/ siren2-patient / siren2-faster / siren2-top（只冲最高目标，不退而求其次）, rules, artisan, artisan-mission    --solver 数据目录
+    打法: siren1 / siren2（和插件相同）/ siren3 / siren2-patient / siren2-faster / siren2-top（只冲最高目标，不退而求其次）, rules, artisan, artisan-mission    --solver 数据目录
     icexiv-craft: ice-pure, ice-shdet20, ice-shdet50, ice-puct20    --icexiv 程序和模型所在目录
     --odds worse|better|数字|cn755   实际球色概率偏离打法以为的概率（±20%）
     --actual good-normal,clear-expedience   实际规则与打法以为的不同（两条有争议的规则）

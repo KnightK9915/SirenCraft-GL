@@ -29,11 +29,11 @@ public sealed class Advisor
     private const float LadderBelow = 0.8f;
 
     /// <param name="top">最想达到的品质</param>
-    /// <param name="depth">往后看几层；0 表示自动：普通配方 3 层，高难 2 层</param>
+    /// <param name="depth">往后看几层；0 表示默认的 2 层。3 层慢十倍左右，成功率几乎一样</param>
     /// <param name="topOnly">只冲最高目标，不退而求其次</param>
     public Advisor(Planner planner, Recipe r, CraftSpec s, int top, int depth = 0, bool topOnly = false, float ladderBelow = LadderBelow)
     {
-        (_planner, _depth, _ladderBelow) = (planner, depth > 0 ? depth : s.Expert ? 2 : 3, ladderBelow);
+        (_planner, _depth, _ladderBelow) = (planner, depth > 0 ? depth : 2, ladderBelow);
         var goals = new List<(int Quality, float Worth)> { (top, 1) };
         if (topOnly) { }
         else if (r.RequiredQuality == 0 && r.Collectable) goals.AddRange([(s.Tiers.Mid, r.TierWorth.Mid > 0 ? r.TierWorth.Mid / 100f : MidWorth), (s.Tiers.Low, r.TierWorth.Low > 0 ? r.TierWorth.Low / 100f : LowWorth)]);
