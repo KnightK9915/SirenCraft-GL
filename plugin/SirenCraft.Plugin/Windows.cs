@@ -137,10 +137,12 @@ public sealed class SettingsWindow : Window
     private readonly Recorder _recorder;
     private readonly Action _save;
     private readonly AutoPilot _auto;
+    private readonly RecordsWindow _records;
+    public override void OnClose() => _records.Cancel();
     private readonly ReviewWindow _review;
     public override void PreDraw() => WindowName = $"SirenCraft {L.T("Settings")}###SirenCraftSettings";
 
-    public SettingsWindow(Settings settings, Recorder recorder, AutoPilot auto, ReviewWindow review, Action save) : base("SirenCraft 设置###SirenCraftSettings", ImGuiWindowFlags.AlwaysAutoResize) => (_settings, _recorder, _auto, _review, _save) = (settings, recorder, auto, review, save);
+    public SettingsWindow(Settings settings, Recorder recorder, AutoPilot auto, ReviewWindow review, RecordsWindow records, Action save) : base("SirenCraft 设置###SirenCraftSettings", ImGuiWindowFlags.AlwaysAutoResize) => (_settings, _recorder, _auto, _review, _records, _save) = (settings, recorder, auto, review, records, save);
 
     public override void Draw()
     {
@@ -180,6 +182,7 @@ public sealed class SettingsWindow : Window
         ImGui.Separator();
         Check(L.T("Record"), _settings.KeepRecords, v => _settings.KeepRecords = v);
         ImGui.TextDisabled(L.T("Privacy"));
+        _records.Controls();
         ImGui.TextUnformatted(L.F("Count", _recorder.Crafts));
         Odds(L.T("High"), _recorder.High);
         Odds(L.T("Low"), _recorder.Low);

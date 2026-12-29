@@ -28,6 +28,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly Ipc _ipc;
     private readonly WindowSystem _windows = new("SirenCraft");
     private readonly SettingsWindow _settingsWindow;
+    private readonly RecordsWindow _records;
     private readonly ReviewWindow _review;
     private long _quietUntil;
 
@@ -46,7 +47,9 @@ public sealed class Plugin : IDalamudPlugin
 
         var panel = new EnginePanel(textures, excel, _service.Data);
         _review = new(_live, _service, panel);
-        _settingsWindow = new(_settings, _recorder, _auto, _review, Save);
+        _records = new(_recorder, _service.Data);
+        _windows.AddWindow(_records);
+        _settingsWindow = new(_settings, _recorder, _auto, _review, _records, Save);
         _windows.AddWindow(new HintWindow(_live, _settings, gui, panel, _auto, Save));
         _windows.AddWindow(_review);
         _windows.AddWindow(new PrepareWindow(_reader, _settings, gui));
@@ -115,6 +118,7 @@ public sealed class Plugin : IDalamudPlugin
             }
             _settingsWindow.IsOpen = true;
         }
+        else if (what is "记录" or "records") _records.Open();
         else if (what is "演示" or "demo") _review.Demonstrate();
         else if (what is "复盘" or "review") _review.Review();
         else _settingsWindow.Toggle();
