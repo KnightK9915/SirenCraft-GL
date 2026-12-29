@@ -1,4 +1,7 @@
 <Project>
+  <PropertyGroup>
+    <SirenCraftRegion Condition="'$(SirenCraftRegion)' == ''">GL</SirenCraftRegion>
+  </PropertyGroup>
   <Import Project="Sdk.props" Sdk="Dalamud.CN.NET.Sdk" Version="15.0.0" Condition="'$(SirenCraftRegion)' != 'GL'" />
   <Import Project="Sdk.props" Sdk="Dalamud.NET.Sdk" Version="15.0.0" Condition="'$(SirenCraftRegion)' == 'GL'" />
   <PropertyGroup>
