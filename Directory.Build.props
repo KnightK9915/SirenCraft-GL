@@ -6,6 +6,8 @@
     <LangVersion>latest</LangVersion>
     <InvariantGlobalization>true</InvariantGlobalization>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- 发布的文件里不留编译时的本机路径 -->
+    <PathMap>$(MSBuildThisFileDirectory)=/_/</PathMap>
     <!-- 只生成 DLL，不生成无签名的 exe 外壳，避免被杀毒软件误报；用 dotnet xxx.dll 运行 -->
     <UseAppHost>false</UseAppHost>
   </PropertyGroup>

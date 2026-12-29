@@ -14,6 +14,7 @@
     <ProjectReference Include="..\..\src\SirenCraft.Solver\SirenCraft.Solver.csproj" />
     <Content Include="..\..\data\*.tsv;..\..\data\gearsets.json;..\..\data\version.json" LinkBase="data" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\data\solver\expert.net" LinkBase="data\solver" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\LICENSE;..\..\THIRD_PARTY_NOTICES.md;..\..\licenses\*" LinkBase="licenses" CopyToOutputDirectory="PreserveNewest" />
     <None Include="SirenCraft.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

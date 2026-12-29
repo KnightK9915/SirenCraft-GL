@@ -55,13 +55,19 @@
 
 ## 插件
 
-需要国服 Dalamud（API 15）和 .NET 10 SDK，目前要自己编译：
+需要国服 Dalamud（API 15）。打开 Dalamud 设置 → 实验性 → 自定义插件仓库，加上这条链接并保存，就能在插件列表里搜到 SirenCraft：
+
+```
+https://raw.githubusercontent.com/extrant/DalamudPlugins/main/pluginmaster.json
+```
+
+想自己编译的话，装好 .NET 10 SDK：
 
 ```powershell
 dotnet build plugin/SirenCraft.Plugin -c Release
 ```
 
-然后在 Dalamud 设置的“开发插件位置”里填上 `plugin/SirenCraft.Plugin/bin/Release/SirenCraft.dll`。
+然后在“开发插件位置”里填上 `plugin/SirenCraft.Plugin/bin/Release/SirenCraft.dll`。
 
 开始制作后，窗口会贴在制作界面旁边，告诉你下一步按什么、有几成把握、大概还要多久，热键栏上对应的技能也会框出来。下面还有一块引擎面板，列出候选走法、后续变化和把握的走势，嫌占地方可以在设置里关掉。
 
