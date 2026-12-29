@@ -21,7 +21,7 @@ public sealed class Plugin : IDalamudPlugin
     private readonly LiveCraft _live;
     private readonly AutoPilot _auto = new();
     private bool _autoUsed;
-    private readonly Recorder _recorder;
+    private readonly CraftLog _recorder;
     private readonly Hotbars _hotbars;
     private readonly Ipc _ipc;
     private readonly WindowSystem _windows = new("SirenCraft");
@@ -36,7 +36,7 @@ public sealed class Plugin : IDalamudPlugin
         _service = SolveService.Load(Path.Combine(pi.AssemblyLocation.DirectoryName!, "data"));
         _reader = new(gui, condition, objects, player, unlocks, excel, _service.Data, _settings);
         _live = new(_service);
-        _recorder = new(Path.Combine(pi.GetPluginConfigDirectory(), "records"), log);
+        _recorder = new(Path.Combine(pi.GetPluginConfigDirectory(), "records"), $"卫月插件 {pi.Manifest.AssemblyVersion.ToString(3)}", e => log.Warning(e, "制作记录没有写成"));
         _recorder.Load(_service.Data);
         _hotbars = new(gui, _service.Data);
         void Save() => pi.SavePluginConfig(_settings);

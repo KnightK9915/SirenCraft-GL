@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Windows;
@@ -19,6 +20,9 @@ public sealed partial class HintWindow : Window
     private readonly ISource _source;
     private readonly Settings _settings;
     private readonly LiveCraft _live;
+    private readonly CraftLog? _log;
+    /// <summary>这一局用过自动操作</summary>
+    private bool _autoUsed;
     private readonly string? _shot;
     private readonly DispatcherTimer _timer = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(15) };
 
@@ -44,10 +48,11 @@ public sealed partial class HintWindow : Window
     private Insight? _look;
     private long _slow;
 
-    public HintWindow(SolveService service, ISource source, Settings settings, string? shot)
+    public HintWindow(SolveService service, ISource source, Settings settings, CraftLog? log, string? shot)
     {
-        (_source, _settings, _shot) = (source, settings, shot);
+        (_source, _settings, _log, _shot) = (source, settings, log, shot);
         _live = new(service) { Analyse = true };
+        _live.Ended += outcome => { if (settings.KeepRecords) log?.Save(service.Data, _live, outcome, _autoUsed); _autoUsed = false; };
         _icons = new(service.Data);
         (Title, WindowStyle, AllowsTransparency, Background, Topmost, ShowActivated, ResizeMode, SizeToContent) = ("SirenCraft", WindowStyle.None, true, Brushes.Transparent, true, false, ResizeMode.NoResize, SizeToContent.WidthAndHeight);
         (Left, Top, FontFamily) = (settings.Left, settings.Top, new("Microsoft YaHei UI"));
@@ -101,7 +106,13 @@ public sealed partial class HintWindow : Window
         _timer.Tick += (_, _) => Tick();
         SourceInitialized += (_, _) => NoActivate();
         Loaded += (_, _) => _timer.Start();
-        Closed += (_, _) => { _timer.Stop(); _source.Dispose(); };
+        Closed += (_, _) =>
+        {
+            _timer.Stop();
+            _live.Update(null); // 没做完就退出，也把这半局记下来
+            log?.Flush();
+            _source.Dispose();
+        };
         Rescale();
         Show(null);
     }
@@ -140,6 +151,8 @@ public sealed partial class HintWindow : Window
         foreach (var s in new[] { 0.85, 1, 1.2, 1.5 }) Item(size, $"{s:P0}", () => _settings.Size == s, () => { _settings.Size = s; Rescale(); });
         Item(menu, "贴着制作界面", () => _settings.Follow, () => _settings.Follow = !_settings.Follow);
         Item(menu, "显示把握和变化", () => _settings.Details, () => _settings.Details = !_settings.Details);
+        Item(menu, "在本机记录每次制作", () => _settings.KeepRecords, () => _settings.KeepRecords = !_settings.KeepRecords);
+        if (_log is { } log) Item(menu, "打开记录文件夹", null, () => { Directory.CreateDirectory(log.Directory); Process.Start("explorer.exe", [log.Directory]); });
         menu.Items.Add(new Separator());
         Item(menu, "退出", null, Close);
         return menu;
@@ -180,6 +193,7 @@ public sealed partial class HintWindow : Window
         var spec = _live.Spec;
         if (spec != null && Simulator.IsFinished(spec, _live.State)) return;
         var next = _pilot.Next(_live, Environment.TickCount64, a => Simulator.Check(_live.Spec!, _live.State, a) == ActionError.None && _source.Usable(a));
+        _autoUsed |= next != CraftAction.None;
         if ((_source.Fault ?? (next != CraftAction.None ? _source.Use(next) : null)) is { } why) { _auto.IsChecked = false; Say($"自动操作停了：{why}"); }
         else if (_pilot.Stopped is { } stopped) { _auto.IsChecked = false; Say($"自动操作停了：{stopped}"); }
     }

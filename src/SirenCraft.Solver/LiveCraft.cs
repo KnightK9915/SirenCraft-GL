@@ -17,8 +17,10 @@ namespace SirenCraft.Solver;
 public readonly record struct Sighting(SolveRequest Who, CraftState State, (int Progress, int Quality, int Durability) Max, bool Busy, int Delineations, bool MayUseThem, int? MissionCharges, long Time, MissionProgress? Mission = null);
 
 /// <summary>已经认出的一步。<paramref name="Next"/> 是随后出现的球色，<paramref name="Drawn"/> 表示它是随机抽出来的；<paramref name="Millis"/> 是技能实际耗时，<paramref name="Seen"/> 是起手后多久看到结果，没量到为 0。
-/// <paramref name="Gap"/> 是上一个技能结束到这个起手的空档，<paramref name="Read"/> 是动作结束后多久才认出结果，<paramref name="Lag"/> 是画面开始变化后又等了多久。都是毫秒。</summary>
-public sealed record LiveStep(CraftAction Action, bool Success, Condition Next, bool Drawn, int Millis, CraftAction Suggested, int Seen = 0, int Gap = 0, int Read = 0, int Lag = 0);
+/// <paramref name="Gap"/> 是上一个技能结束到这个起手的空档，<paramref name="Read"/> 是动作结束后多久才认出结果，<paramref name="Lag"/> 是画面开始变化后又等了多久。都是毫秒。
+/// <paramref name="Chance"/> 是按之前建议的把握，后四项是按完后的数值。</summary>
+public sealed record LiveStep(CraftAction Action, bool Success, Condition Next, bool Drawn, int Millis, CraftAction Suggested, int Seen = 0, int Gap = 0, int Read = 0, int Lag = 0,
+    float Chance = 0, int Progress = 0, int Quality = 0, int Durability = 0, int Cp = 0);
 
 /// <summary>
 /// 跟踪一次正在进行的制作：每帧喂一次看到的画面，它负责等数值稳定、认出用了什么技能、算出下一步。
@@ -69,6 +71,8 @@ public sealed class LiveCraft(SolveService service, bool background = true)
     /// <summary>图纸不够把剩下的专家技能都用上。不打算用时不算。</summary>
     public bool ShortOfDelineations => Spec != null && _mayUse && Delineations.Now < Advisor.SpecialistUses(State);
     private bool _mayUse, _redo;
+    /// <summary>当前设置允许在这个配方上用专家技能</summary>
+    public bool UseSpecialist => _mayUse;
     /// <summary>刚放完技能，结果还没认出来</summary>
     public bool Waiting => _busyFrom != 0 || _busyMs > 0;
     /// <summary>配方数据和游戏对不上</summary>
@@ -212,6 +216,7 @@ public sealed class LiveCraft(SolveService service, bool background = true)
     }
 
     private CraftAction _suggested;
+    private float _chance;
     /// <summary>像是一步的结果，还在等它稳定</summary>
     private Observed? _pending;
     /// <summary>等的时候又起手了下一个技能</summary>
@@ -246,7 +251,8 @@ public sealed class LiveCraft(SolveService service, bool background = true)
             _losses.Add((_steps.Count, Game, Start(() => judge.Loss(before, best, a))));
         }
         _steps.Add(new(a, success, after.Condition, drawn, _busyMs, _suggested, _busyFrom != 0 && _busyMs == 0 ? (int)(_last.Time - _busyFrom) : 0,
-            _gap, _busyMs > 0 ? (int)(_last.Time - _idleAt) : 0, _firstChange > 0 ? (int)(_last.Time - _firstChange) : 0));
+            _gap, _busyMs > 0 ? (int)(_last.Time - _idleAt) : 0, _firstChange > 0 ? (int)(_last.Time - _firstChange) : 0,
+            _chance, after.Progress, after.Quality, after.Durability, after.CP));
         (_gap, _firstChange) = (0, 0);
         if (Game != null) { Game.Steps.Add(_steps[^1]); Game.Quality = after.Quality; if (Simulator.IsFinished(Spec!, after)) Game.Finish(Simulator.Outcome(Spec!, after)); }
         if (_busyMs == 0 && _busyFrom != 0) _taken = true;
@@ -369,7 +375,7 @@ public sealed class LiveCraft(SolveService service, bool background = true)
         if (_thinking is not { IsCompleted: true } done) return;
         _thinking = null;
         if (done.IsFaulted) { Notice = $"求解出错：{done.Exception!.InnerException?.Message}"; Publish(null); return; }
-        _suggested = done.Result.Action;
+        (_suggested, _chance) = (done.Result.Action, (float)Math.Round(done.Result.Chance, 4));
         Publish(done.Result);
         if (!Analyse || Game == null || _advisor is not { } advisor || !done.Result.Ok) return;
         var (st, sheets, reply) = (Plan?.Own(State) ?? State, Sheets, done.Result);
@@ -405,7 +411,7 @@ public sealed class LiveCraft(SolveService service, bool background = true)
     {
         if (Spec == null) return;
         var outcome = Recipe == null ? CraftOutcome.InProgress : Simulator.Outcome(Spec, State);
-        (_asked, _thinking, _suggested, _ahead) = (null, null, CraftAction.None, []);
+        (_asked, _thinking, _suggested, _chance, _ahead) = (null, null, CraftAction.None, 0, []);
         Publish(null);
         if (Recipe != null) Ended?.Invoke(outcome);
         (Recipe, Spec, Who, _advisor, Notice, Plan) = (null, null, null, null, null, null);

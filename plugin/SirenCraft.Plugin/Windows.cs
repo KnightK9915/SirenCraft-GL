@@ -132,14 +132,14 @@ public sealed class PrepareWindow : Window
 public sealed class SettingsWindow : Window
 {
     private readonly Settings _settings;
-    private readonly Recorder _recorder;
+    private readonly CraftLog _recorder;
     private readonly Action _save;
     private readonly AutoPilot _auto;
     private readonly ReviewWindow _review;
     private static readonly string[] Goals = ["自动：先冲最高，把握不够就退一档", "只冲最高", "不管品质，做完就行"];
     private static readonly string[] Uses = ["任何配方都用", "只在高难配方用", "不用"];
 
-    public SettingsWindow(Settings settings, Recorder recorder, AutoPilot auto, ReviewWindow review, Action save) : base("SirenCraft 设置###SirenCraftSettings", ImGuiWindowFlags.AlwaysAutoResize) => (_settings, _recorder, _auto, _review, _save) = (settings, recorder, auto, review, save);
+    public SettingsWindow(Settings settings, CraftLog recorder, AutoPilot auto, ReviewWindow review, Action save) : base("SirenCraft 设置###SirenCraftSettings", ImGuiWindowFlags.AlwaysAutoResize) => (_settings, _recorder, _auto, _review, _save) = (settings, recorder, auto, review, save);
 
     public override void Draw()
     {

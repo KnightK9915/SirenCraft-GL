@@ -100,7 +100,7 @@ var reply = solve.InvokeFunc("""{ "recipe": 38253, "craftsmanship": 5700, "contr
 
 ## 单机版
 
-不想装卫月的话用这个。到 [单机版发布页](https://github.com/extrant/SirenCraft/releases/tag/desktop-v0.1.0) 下载压缩包，整个解压，开着游戏双击 `SirenCraft.exe`。不用另外装 .NET，只支持国服。
+不想装卫月的话用这个。到 [单机版发布页](https://github.com/extrant/SirenCraft/releases/tag/desktop-v0.1.1) 下载压缩包，整个解压，开着游戏双击 `SirenCraft.exe`。不用另外装 .NET，只支持国服。
 
 窗口里的提示和插件是同一套。点一下大图标，游戏就用出这个技能；勾上“自动操作”会一直做到完成，间隔也能调。
 
@@ -110,6 +110,8 @@ var reply = solve.InvokeFunc("""{ "recipe": 38253, "craftsmanship": 5700, "contr
 - 只看提示的话，它只读游戏内存，小模块不会进游戏。读内存同样不被条款允许，只是动静小一些。
 - 程序没有数字签名，又会往游戏里加载模块，杀毒软件可能报警。不放心就自己编译。
 - 别和插件的“自动按技能”同时开，两边会抢着按。
+
+每局的步骤会记在本机的 `%LOCALAPPDATA%\SirenCraft\records`，不联网，没有角色名和服务器，右键窗口可以关掉。觉得哪一局打得不对，把记录附在 issue 里就能查。
 
 游戏更新后它会自己重新找位置。每个位置都有好几条线索互相印证，对不上就停用，不会硬读。
 

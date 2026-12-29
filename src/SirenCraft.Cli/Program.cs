@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 using SirenCraft.Core;
+using SirenCraft.Solver;
 
 Console.OutputEncoding = Encoding.UTF8;
 Console.InputEncoding = Encoding.UTF8;
@@ -20,14 +21,34 @@ try
         case "bench": return Bench(Setup.From(data, o), o);
         case "play": return Play(Setup.From(data, o), o);
         case "solve": Console.WriteLine(SirenCraft.Solver.SolveService.Load(data.Directory).Solve(Console.In.ReadToEnd())); return 0;
+        case "log": Log(data, o); return 0;
         case "selftest": return SelfTest.Run(data, args.Length > 1 && !args[1].StartsWith("--") ? args[1] : null);
         default: Help(); return 2;
     }
 }
-catch (Exception e) when (e is ArgumentException or FormatException or NotSupportedException)
+catch (Exception e) when (e is ArgumentException or FormatException or NotSupportedException or IOException)
 {
     Console.Error.WriteLine(e.Message);
     return 2;
+}
+
+static void Log(GameData data, Options o)
+{
+    if (o.Rest.Count == 0) throw new ArgumentException("要写记录文件，例如 records\\2026-12.jsonl");
+    var all = CraftLog.Read(o.Rest[0]).ToArray();
+    string Head(CraftRecord x) => $"{x.Time.ToLocalTime():MM-dd HH:mm}  {(data.Recipes.TryGetValue(x.Recipe, out var r) ? r.Name : "?")}（{x.Recipe}）  {x.Craftsmanship}/{x.Control}/{x.Cp}{(x.Specialist ? " 专家" : "")}  {x.Outcome} 品质 {x.Quality}/{x.MaxQuality}  {x.Steps.Count} 步  观察 {x.Steps.Count(s => s.Action == CraftAction.Observe)}{(x.Unexplained > 0 ? $"  没认出 {x.Unexplained}" : "")}{(x.FromStart ? "" : "  中途接手")}{(x.Auto ? "  自动" : "")}";
+    if (o.Rest.Count == 1) { for (var i = Math.Min(20, all.Length); i > 0; i--) Console.WriteLine($"{i,3}  {Head(all[^i])}"); return; }
+    var n = int.Parse(o.Rest[1]);
+    if (n < 1 || n > all.Length) throw new ArgumentException($"一共 {all.Length} 局");
+    var x = all[^n];
+    Console.WriteLine($"{Head(x)}\n{(x.App == null ? "旧版插件" : $"{x.App}  目标 {x.Goal}  专家技能{(x.UseSpecialist ? "可用" : "不用")}")}  图纸 {x.DelineationsBefore}→{x.DelineationsAfter}{(x.Notice == null ? "" : $"  提醒：{x.Notice}")}");
+    var (seen, k) = (Condition.Normal, 0);
+    foreach (var s in x.Steps)
+    {
+        string Name(CraftAction a) => a == CraftAction.None ? "没认出" : ActionInfo.Of(a).Name;
+        Console.WriteLine($"{++k,3} [{Labels.NameOf(seen)}] {Name(s.Action)}{(s.Success ? "" : "（失败）")}{(s.Suggested == s.Action || s.Suggested == CraftAction.None ? "" : $"（建议 {Name(s.Suggested)}）")}{(s.Chance > 0 ? $"  把握 {s.Chance:P1}" : "")}{(x.App == null ? "" : $"  → 进展 {s.Progress} 品质 {s.Quality} 耐久 {s.Durability} 制作力 {s.Cp}")}");
+        seen = s.Next;
+    }
 }
 
 static void Help() => Console.WriteLine("""
@@ -40,6 +61,7 @@ static void Help() => Console.WriteLine("""
       run <配方> --actions a,b,c    执行一次，逐步打印
       bench <配方> --actions a,b,c  反复执行固定手法，统计成功率与品质 (-n 次数)
       play <配方>                   手动逐步制作
+      log <记录文件> [倒数第几局]    看游戏里记下的制作；不写第几局就列出最近 20 局
       selftest [--data 目录]         自检；所有命令都可以用 --data 换一份数据
     人物参数:
       --preset high                 内置配装，默认 high，自带推荐食药

@@ -21,8 +21,12 @@ GUIDE = r"""SirenCraft 单机版
 游戏更新后
 程序会自己重新定位。找不到时会停用并说明，等新版本即可。
 
+记录
+每次制作的步骤会存在 %LOCALAPPDATA%\SirenCraft\records，用来查问题。不联网，里面没有角色名和服务器。
+右键窗口可以关掉记录，也可以打开这个文件夹。觉得它哪一局不对劲，把当月的文件发来就能查。
+
 删除
-关掉程序，删掉这个文件夹。设置存在 %LOCALAPPDATA%\SirenCraft，也可以一起删。
+关掉程序，删掉这个文件夹。设置和记录存在 %LOCALAPPDATA%\SirenCraft，也可以一起删。
 """
 
 root = pathlib.Path(__file__).resolve().parent.parent
