@@ -4,6 +4,18 @@
 
 [SirenCraft](https://github.com/extrant/SirenCraft) のグローバル版クライアント向けフォークです。5 言語の UI と従来の IPC に対応しています。ベンチマークは開発元の測定結果です。
 
+## ゲーム内でのインストールと更新
+
+`/xlsettings` の「実験的機能」タブでカスタムプラグインリポジトリに次の URL を貼り付けます。**+** を押し、有効になっていることを確認して保存します。
+
+```text
+https://raw.githubusercontent.com/KnightK9915/SirenCraft-GL/gl/repo.json
+```
+
+`/xlplugins` で **SirenCraft-GL** を検索してインストールします。以降はインストール済みプラグインの一覧から更新できます。
+
+> `SirenCraft.dll` を手動で読み込んでいた場合は、先にその開発用プラグインを無効にしてください。元のプラグインと GL 版は内部名が同じ `SirenCraft` なので、同時に読み込まないでください。
+
 ## プラグインの表示言語
 
 `/sirencraft` で設定を開き、先頭の行で言語を選ぶとすぐに保存されます。`/sirencraft lang ja` でも切り替えられます。指定できるコードは zh-cn、zh-tw、en、ja、ko です。対象はゲーム内のウィンドウとコマンドヘルプです。インストーラーの説明、ログ、オフライン CLI、IPC は原文のままです。

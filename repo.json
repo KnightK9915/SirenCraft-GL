@@ -1,0 +1,30 @@
+[
+  {
+    "Author": "Siren",
+    "Name": "SirenCraft-GL",
+    "InternalName": "SirenCraft",
+    "AssemblyVersion": "0.1.2.0",
+    "Description": "普通、练级、收藏品和高难配方的实时求解。默认只提示下一步；自动按技能要自己打开，违反游戏条款，有风险。其他插件可以通过 IPC 调用它的求解器。",
+    "ApplicableVersion": "any",
+    "RepoUrl": "https://github.com/KnightK9915/SirenCraft-GL",
+    "Tags": [
+      "crafting",
+      "solver",
+      "制作",
+      "生产"
+    ],
+    "DalamudApiLevel": 15,
+    "LoadRequiredState": 0,
+    "LoadSync": false,
+    "CanUnloadAsync": false,
+    "LoadPriority": 0,
+    "Punchline": "实时生产求解：告诉你下一步按什么。",
+    "AcceptsFeedback": true,
+    "IsHide": false,
+    "IsTestingExclusive": false,
+    "IconUrl": "https://raw.githubusercontent.com/KnightK9915/SirenCraft-GL/gl-v0.1.2.0/plugin/icon.png",
+    "DownloadLinkInstall": "https://github.com/KnightK9915/SirenCraft-GL/releases/download/gl-v0.1.2.0/SirenCraft-GL-0.1.2.0.zip",
+    "DownloadLinkUpdate": "https://github.com/KnightK9915/SirenCraft-GL/releases/download/gl-v0.1.2.0/SirenCraft-GL-0.1.2.0.zip",
+    "LastUpdate": 1798561427
+  }
+]

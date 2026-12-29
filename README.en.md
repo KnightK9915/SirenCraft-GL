@@ -4,6 +4,18 @@
 
 The international client fork of [SirenCraft](https://github.com/extrant/SirenCraft) supports five interface languages and retains the original IPC. Benchmark results below come from the upstream project.
 
+## Install and update in game
+
+Open `/xlsettings` and find **Custom Plugin Repositories** under **Experimental**. Paste this URL, click **+**, make sure the entry is enabled and save.
+
+```text
+https://raw.githubusercontent.com/KnightK9915/SirenCraft-GL/gl/repo.json
+```
+
+Open `/xlplugins`, search for **SirenCraft-GL** and install it. Check **Installed Plugins** for future updates.
+
+> If you loaded `SirenCraft.dll` manually, disable that development plugin first. The original and GL versions share the internal name `SirenCraft`. Load only one at a time.
+
 ## Plugin language
 
 Run `/sirencraft` and choose a language in the first row of settings. The change is saved immediately. You can also use `/sirencraft lang en` with any of the codes zh-cn, zh-tw, en, ja or ko. Only in-game windows and command help change language. The installer description, logs, offline CLI and IPC retain their original text.

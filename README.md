@@ -4,6 +4,18 @@
 
 [上游 SirenCraft](https://github.com/extrant/SirenCraft) 的国际服分支，提供五种界面语言，保留原版 IPC。下方评测成绩来自上游。
 
+## 游戏内安装与更新
+
+输入 `/xlsettings`，在「实验性」选项卡找到第三方插件仓库。粘贴下方地址，点击 **+**，确认启用并保存。
+
+```text
+https://raw.githubusercontent.com/KnightK9915/SirenCraft-GL/gl/repo.json
+```
+
+输入 `/xlplugins`，搜索 **SirenCraft-GL** 并安装。以后在「已安装插件」中检查更新。
+
+> 如果之前手动加载过 `SirenCraft.dll`，先禁用对应的开发插件。原版和 GL 版共用内部名称 `SirenCraft`，请勿同时加载。
+
 ## 插件语言
 
 输入 `/sirencraft` 在首行切换语言，设置立即保存。也可使用 `/sirencraft lang zh-cn`、`zh-tw`、`en`、`ja`、`ko`。语言只影响游戏内插件窗口和命令帮助，安装器简介、日志、离线命令行和 IPC 仍沿用原文。
