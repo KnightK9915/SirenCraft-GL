@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 对拍工具：参考实现不随仓库分发，用 -p:Artisan=... -p:Craftimizer=... 指定，或直接用 run.sh -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <NoWarn>$(NoWarn);CS8618;CS8632;CS0162;CS0168;CS0219</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\SirenCraft.Core\SirenCraft.Core.csproj" />
+    <Compile Include="$(Artisan)\*.cs" LinkBase="Artisan" />
+    <Compile Include="$(Craftimizer)\Simulator\**\*.cs" Exclude="$(Craftimizer)\Simulator\obj\**;$(Craftimizer)\Simulator\bin\**" LinkBase="Craftimizer" />
+  </ItemGroup>
+</Project>

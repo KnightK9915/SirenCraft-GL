@@ -1,0 +1,257 @@
+using System.Numerics;
+using Dalamud.Bindings.ImGui;
+using Dalamud.Interface.Textures;
+using Dalamud.Interface.Utility;
+using Dalamud.Interface.Utility.Raii;
+using Dalamud.Plugin.Services;
+using SirenCraft.Core;
+using SirenCraft.Solver;
+
+namespace SirenCraft.Plugin;
+
+/// <summary>
+/// 像象棋引擎那样显示求解器在想什么：把握条、候选变化、走势图、着法列表。只画图，不影响求解。
+/// </summary>
+public sealed class EnginePanel(ITextureProvider textures, IDataManager excel, GameData data)
+{
+    private static readonly Vector4 Win = Rgb(0x4CAF6E), Made = Rgb(0xD9B44A), Fail = Rgb(0xB8504A), Back = new(1, 1, 1, 0.08f), Grid = new(1, 1, 1, 0.14f), Faint = new(1, 1, 1, 0.55f), Text = new(1, 1, 1, 0.95f), Good = Rgb(0x7FD89A), Bad = Rgb(0xF08A7E), Dark = new(0.06f, 0.07f, 0.08f, 1);
+    private static readonly Vector4[] PhaseColors = [Rgb(0x5FA8E8), Rgb(0x9B8CF0), Rgb(0xF0A25C)];
+    private readonly Dictionary<uint, uint?> _icons = [];
+
+    private static float Scale => ImGuiHelpers.GlobalScale;
+    private static float Width => 400 * Scale;
+    private static Vector4 Rgb(uint x) => new((x >> 16 & 255) / 255f, (x >> 8 & 255) / 255f, (x & 255) / 255f, 1);
+    private static uint U(Vector4 c) => ImGui.GetColorU32(c);
+    private static uint U(Vector4 c, float alpha) => ImGui.GetColorU32(c with { W = alpha });
+
+    private static Vector4 ColorOf(Condition c) => c switch
+    {
+        Condition.Good => Rgb(0xF2606B), Condition.Excellent => Rgb(0xFFD54A), Condition.Poor => Rgb(0x7A5C99), Condition.Centered => Rgb(0xE8C547), Condition.Sturdy => Rgb(0x6FB7F2), Condition.Pliant => Rgb(0x6BD08A),
+        Condition.Malleable => Rgb(0x4F7BE8), Condition.Primed => Rgb(0xB47BE8), Condition.GoodOmen => Rgb(0xF2A25C), Condition.Robust => Rgb(0x9AD3E8), _ => Rgb(0xC9CDD3),
+    };
+
+    private static string NameOf(Condition c) => c switch
+    {
+        Condition.Good => "高品质", Condition.Excellent => "最高品质", Condition.Poor => "低品质", Condition.Centered => "安定", Condition.Sturdy => "结实", Condition.Pliant => "高效",
+        Condition.Malleable => "大进展", Condition.Primed => "长持续", Condition.GoodOmen => "好兆头", Condition.Robust => "强韧", _ => "通常",
+    };
+
+    private static string GoalOf(Recipe r) => r.RequiredQuality > 0 ? "达到必要品质" : r.Collectable ? "最高档" : r.CanHq ? "满品质" : "做完";
+
+    /// <summary>画出一个技能图标占的位置，鼠标停上去显示名字。</summary>
+    public void Icon(CraftAction a, int job, float size, bool framed = false)
+    {
+        var id = data.ActionId(a, job);
+        if (!_icons.TryGetValue(id, out var icon))
+            _icons[id] = icon = id >= 100000
+                ? excel.GetExcelSheet<Lumina.Excel.Sheets.CraftAction>().TryGetRow(id, out var c) ? c.Icon : null
+                : excel.GetExcelSheet<Lumina.Excel.Sheets.Action>().TryGetRow(id, out var x) ? x.Icon : null;
+        if (icon is { } i) ImGui.Image(textures.GetFromGameIcon(new GameIconLookup(i)).GetWrapOrEmpty().Handle, new(size, size)); else ImGui.Dummy(new(size, size));
+        if (framed) ImGui.GetWindowDrawList().AddRect(ImGui.GetItemRectMin(), ImGui.GetItemRectMax(), U(Win), 3 * Scale, ImDrawFlags.None, 2 * Scale);
+        if (a != CraftAction.None && ImGui.IsItemHovered()) ImGui.SetTooltip(ActionInfo.Of(a).Name);
+    }
+
+    /// <param name="live">正在进行的制作；复盘时为 null</param>
+    /// <param name="moves">着法列表显示最近几步</param>
+    public void Draw(Chronicle game, LiveCraft? live, int moves)
+    {
+        var at = game.Steps.Count;
+        Insight? now = null;
+        // 新的一步还没分析完时，先留着上一步的
+        foreach (var (i, x) in game.Looks) if (i <= at) now = x;
+        if (now != null && live != null && !Simulator.IsFinished(game.Spec, live.State))
+        {
+            Progress(game, live);
+            Odds(game.Recipe, now);
+            Lines(game.Recipe, now);
+        }
+        if (game.Looks.Count > 0) Graph(game, live != null ? now : null);
+        Moves(game, moves);
+        if (live != null) Thinking(live);
+    }
+
+    /// <summary>前期、中期、后期三段进度，下面说明这一段的打算和现在这一下是为了什么。</summary>
+    private static void Progress(Chronicle game, LiveCraft live)
+    {
+        var phase = Phases.Of(game.Done);
+        var (at, draw, gap, h) = (ImGui.GetCursorScreenPos(), ImGui.GetWindowDrawList(), 3 * Scale, 20 * Scale);
+        var w = (Width - 2 * gap) / 3;
+        for (var i = 0; i < 3; i++)
+        {
+            var from = new Vector2(at.X + i * (w + gap), at.Y);
+            var fill = (float)Math.Clamp(game.Done * 3 - i, 0, 1);
+            draw.AddRectFilled(from, from + new Vector2(w, h), U(Back), 3 * Scale);
+            if (fill > 0) draw.AddRectFilled(from, from + new Vector2(w * fill, h), U(PhaseColors[i], (int)phase == i ? 1 : 0.55f), 3 * Scale);
+            if ((int)phase == i) draw.AddRect(from, from + new Vector2(w, h), U(PhaseColors[i]), 3 * Scale, ImDrawFlags.None, 1.5f * Scale);
+            var name = Phases.Name((Phase)i);
+            var t = ImGui.CalcTextSize(name);
+            var text = from + new Vector2((w - t.X) / 2, (h - t.Y) / 2);
+            // 填色盖过一半文字时用深色字，否则用浅色字
+            draw.AddText(text, U(w * fill > (w + t.X) / 2 ? Dark : (int)phase == i ? Text : Faint), name);
+        }
+        ImGui.Dummy(new(Width, h));
+        if (ImGui.IsItemHovered())
+            ImGui.SetTooltip(string.Join("\n", Enum.GetValues<Phase>().Select(p => $"{Phases.Name(p)}：{Phases.Plan(p)}")) + $"\n\n已完成约 {game.Done:P0}，按预计剩余时间估算，三段各占三分之一。");
+        ImGui.TextColored(PhaseColors[(int)phase], Phases.Name(phase));
+        ImGui.SameLine();
+        ImGui.TextUnformatted(Phases.Plan(phase));
+        ImGui.TextDisabled(live.Advice is { Ok: true } a ? $"这一步：{Phases.PurposeOf(a.Action)}" : "这一步：等结果");
+    }
+
+    /// <summary>满分、做成、做坏三段，相当于引擎的胜、和、负。</summary>
+    private static void Odds(Recipe r, Insight x)
+    {
+        var (win, made) = (x.Win, x.Made);
+        var single = x.Tiers.Length < 2;
+        var (at, size, draw) = (ImGui.GetCursorScreenPos(), new Vector2(Width, 20 * Scale), ImGui.GetWindowDrawList());
+        var left = at.X;
+        void Part(double share, Vector4 color)
+        {
+            var w = size.X * (float)share;
+            if (w < 0.5f) return;
+            draw.AddRectFilled(new(left, at.Y), new(left + w, at.Y + size.Y), U(color));
+            var label = $"{share * 100:0}%";
+            var t = ImGui.CalcTextSize(label);
+            if (t.X + 6 * Scale < w) draw.AddText(new(left + (w - t.X) / 2, at.Y + (size.Y - t.Y) / 2), U(Dark), label);
+            left += w;
+        }
+        Part(win, Win);
+        Part(made - win, Made);
+        Part(1 - made, Fail);
+        ImGui.Dummy(size);
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip("求解器估计的把握，不是保证。");
+        Legend(Win, $"{GoalOf(r)} {win:P0}");
+        if (!single) { ImGui.SameLine(); Legend(Made, $"做成但不到顶 {made - win:P0}"); }
+        ImGui.SameLine();
+        Legend(Fail, $"失败 {1 - made:P0}");
+
+        // 收藏品的三档，或只求 HQ 时的几个品质
+        if (x.Tiers.Length < 3) return;
+        var names = r.Collectable ? x.Tiers.Select((t, i) => (i == 0 ? "低档" : i == x.Tiers.Length - 1 ? "高档" : "中档", t.Chance))
+            : x.Tiers.Where((t, i) => i > 0 && (x.Tiers.Length - 1 - i) % 3 == 0).Select(t => ($"品质 {100.0 * t.Quality / x.Tiers[^1].Quality:0}%", t.Chance));
+        ImGui.TextDisabled("各档　" + string.Join("　", names.Select(n => $"{n.Item1} {n.Chance:P0}")));
+    }
+
+    private static void Legend(Vector4 color, string text)
+    {
+        var (at, h) = (ImGui.GetCursorScreenPos(), ImGui.GetTextLineHeight());
+        ImGui.GetWindowDrawList().AddRectFilled(at + new Vector2(0, h * 0.25f), at + new Vector2(h * 0.5f, h * 0.75f), U(color), 2 * Scale);
+        ImGui.Dummy(new(h * 0.6f, h));
+        ImGui.SameLine(0, 2 * Scale);
+        ImGui.TextUnformatted(text);
+    }
+
+    /// <summary>几个候选技能，和各自往后的变化。</summary>
+    private void Lines(Recipe r, Insight x)
+    {
+        ImGui.Spacing();
+        var size = 24 * Scale;
+        for (var i = 0; i < x.Lines.Length; i++)
+        {
+            var line = x.Lines[i];
+            using var _ = ImRaii.PushStyle(ImGuiStyleVar.Alpha, 0.6f, i > 0);
+            var at = ImGui.GetCursorPos();
+            ImGui.SetCursorPosY(at.Y + (size - ImGui.GetTextLineHeight()) / 2);
+            ImGui.TextColored(i == 0 ? Good : Text, $"{line.Chance:P0}");
+            ImGui.SetCursorPos(at + new Vector2(46 * Scale, 0));
+            var tail = line.Length > 0 ? $"{line.Length} 步" : line.Waits ? "等球色" : "…";
+            var room = (int)((Width - 46 * Scale - 58 * Scale) / (size + 3 * Scale));
+            for (var k = 0; k < Math.Min(room, line.Actions.Length); k++)
+            {
+                if (k > 0) ImGui.SameLine(0, 3 * Scale);
+                Icon(line.Actions[k], r.Job, size, i == 0 && k == 0);
+            }
+            ImGui.SetCursorPos(at + new Vector2(Width - 52 * Scale, (size - ImGui.GetTextLineHeight()) / 2));
+            ImGui.TextDisabled(tail);
+            if (ImGui.IsItemHovered()) ImGui.SetTooltip(line.Length > 0 ? $"之后都成功、都是通常球色时，还要 {line.Length} 步做完，品质 {line.Quality}。\n实际会随球色改变。" : "走到这里就要边观察边等好球色，后面怎么走看球色。");
+            ImGui.SetCursorPos(at + new Vector2(0, size + 3 * Scale));
+        }
+    }
+
+    /// <summary>把握随步数的走势，底下一排是每步的球色。</summary>
+    private void Graph(Chronicle game, Insight? now)
+    {
+        ImGui.Spacing();
+        var (at, size, draw) = (ImGui.GetCursorScreenPos(), new Vector2(Width, 74 * Scale), ImGui.GetWindowDrawList());
+        var strip = 9 * Scale;
+        var bottom = at.Y + size.Y - strip;
+        var steps = game.Steps.Count;
+        // 横轴留出预计还要走的步数，能看出做到哪了；每步平均约 1.7 秒
+        var span = Math.Max(1, steps + (now is { Lines: [var next, ..] } ? Math.Max(1, (int)Math.Round(next.Length > 0 ? next.Length : next.Seconds / 1.7)) : 0));
+        float X(int i) => at.X + size.X * i / span;
+        float Y(double v) => bottom - (float)Math.Clamp(v, 0, 1) * (bottom - at.Y - 2 * Scale);
+        draw.AddRectFilled(at, new(at.X + size.X, bottom), U(Back), 3 * Scale);
+        draw.AddLine(new(at.X, Y(0.5)), new(at.X + size.X, Y(0.5)), U(Grid), 1);
+
+        var looks = game.Looks.ToArray();
+        for (var k = 1; k < looks.Length; k++)
+        {
+            var ((i, a), (j, b)) = ((looks[k - 1].Key, looks[k - 1].Value), (looks[k].Key, looks[k].Value));
+            draw.AddQuadFilled(new(X(i), Y(a.Win)), new(X(j), Y(b.Win)), new(X(j), bottom), new(X(i), bottom), U(Win, 0.28f));
+            draw.AddLine(new(X(i), Y(a.Made)), new(X(j), Y(b.Made)), U(Made), 1.5f * Scale);
+            draw.AddLine(new(X(i), Y(a.Win)), new(X(j), Y(b.Win)), U(Win), 2 * Scale);
+        }
+        if (looks.Length > 0 && now != null) draw.AddCircleFilled(new(X(looks[^1].Key), Y(looks[^1].Value.Win)), 3.5f * Scale, U(Win));
+        for (var i = 0; i < steps; i++)
+        {
+            draw.AddRectFilled(new(X(i) + 0.5f, bottom + 2 * Scale), new(Math.Max(X(i) + 1.5f, X(i + 1) - 0.5f), at.Y + size.Y), U(ColorOf(i == 0 ? Condition.Normal : game.Steps[i - 1].Next)));
+            if (game.Losses.GetValueOrDefault(i) >= 0.02 && game.Looks.TryGetValue(i, out var before)) draw.AddCircle(new(X(i), Y(before.Win)), 4.5f * Scale, U(Bad), 0, 1.5f * Scale);
+        }
+        ImGui.InvisibleButton("走势", size);
+        if (!ImGui.IsItemHovered() || steps == 0) return;
+        var n = Math.Clamp((int)((ImGui.GetMousePos().X - at.X) / size.X * span), 0, steps - 1);
+        draw.AddLine(new(X(n), at.Y), new(X(n), at.Y + size.Y), U(Faint), 1);
+        var step = game.Steps[n];
+        ImGui.SetTooltip($"第 {n + 1} 步　{NameOf(n == 0 ? Condition.Normal : game.Steps[n - 1].Next)}\n{Title(step)}{(step.Success ? "" : "（失败）")}" + (game.Looks.TryGetValue(n, out var look) ? $"\n{GoalOf(game.Recipe)} {look.Win:P0}　做成 {look.Made:P0}" : ""));
+    }
+
+    private static string Title(LiveStep s) => s.Action == CraftAction.None ? "没认出来" : ActionInfo.Of(s.Action).Name;
+
+    private void Moves(Chronicle game, int count)
+    {
+        if (game.Steps.Count == 0) return;
+        using var table = ImRaii.Table("着法", 5, ImGuiTableFlags.SizingFixedFit | ImGuiTableFlags.RowBg, new(Width, 0));
+        if (!table) return;
+        ImGui.TableSetupColumn("#", ImGuiTableColumnFlags.WidthFixed, 26 * Scale);
+        ImGui.TableSetupColumn("技能", ImGuiTableColumnFlags.WidthStretch);
+        ImGui.TableSetupColumn("球色", ImGuiTableColumnFlags.WidthFixed, 72 * Scale);
+        ImGui.TableSetupColumn("把握", ImGuiTableColumnFlags.WidthFixed, 44 * Scale);
+        ImGui.TableSetupColumn("变化", ImGuiTableColumnFlags.WidthFixed, 84 * Scale);
+        for (var i = game.Steps.Count - 1; i >= Math.Max(0, game.Steps.Count - count); i--)
+        {
+            var s = game.Steps[i];
+            ImGui.TableNextRow();
+            ImGui.TableNextColumn();
+            ImGui.TextDisabled($"{i + 1}");
+            ImGui.TableNextColumn();
+            Icon(s.Action, game.Recipe.Job, ImGui.GetTextLineHeight());
+            ImGui.SameLine(0, 4 * Scale);
+            if (s.Success) ImGui.TextUnformatted(Title(s)); else ImGui.TextColored(Bad, Title(s) + " 失败");
+            // 这一步按下时的球色
+            var c = i == 0 ? Condition.Normal : game.Steps[i - 1].Next;
+            ImGui.TableNextColumn();
+            ImGui.TextColored(ColorOf(c), NameOf(c));
+            ImGui.TableNextColumn();
+            var known = game.Looks.TryGetValue(i, out var before) & game.Looks.TryGetValue(i + 1, out var after);
+            if (before != null) ImGui.TextUnformatted($"{before.Win:P0}");
+            ImGui.TableNextColumn();
+            if (game.Losses.TryGetValue(i, out var loss) && loss >= 0.005)
+            {
+                ImGui.TextColored(Bad, $"{(loss >= 0.1 ? "??" : loss >= 0.03 ? "?" : "?!")} -{loss * 100:0.#}");
+                if (ImGui.IsItemHovered()) ImGui.SetTooltip($"没按提示（{ActionInfo.Of(s.Suggested).Name}），求解器估计损失约 {loss * 100:0.#} 个百分点。");
+            }
+            else if (known)
+            {
+                var gain = (after!.Win - before!.Win) * 100;
+                if (Math.Abs(gain) >= 0.5) ImGui.TextColored(gain > 0 ? Good : Bad, $"{gain:+0;-0}"); else ImGui.TextDisabled("0");
+                if (ImGui.IsItemHovered()) ImGui.SetTooltip("按提示走时，把握的涨跌来自球色和成败，也就是运气。");
+            }
+        }
+    }
+
+    private static void Thinking(LiveCraft live)
+    {
+        var (ready, total) = live.Ahead;
+        ImGui.TextDisabled(live.Advice is { Ok: true } a ? $"{live.Depth} 层　{a.Nodes:N0} 局面　{a.ThinkMs:0.0} 毫秒　提前算中 {live.Foreseen} 步" : $"预判下一球 {Math.Min(ready, total)} / {total} 种");
+    }
+}

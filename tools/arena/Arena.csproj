@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 评测场入口：Artisan 源码不随仓库分发，先用 extract_artisan.py 截出，再用 -p:Artisan=目录 指定，或直接用 build.sh -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>arena</AssemblyName>
+    <RootNamespace>SirenCraft.ArenaTool</RootNamespace>
+    <ServerGarbageCollection>true</ServerGarbageCollection>
+    <NoWarn>$(NoWarn);CS8618;CS8632;CS0162;CS0168;CS0219;CS0649;CS0169</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\SirenCraft.Arena\SirenCraft.Arena.csproj" />
+    <ProjectReference Include="..\..\src\SirenCraft.Solver\SirenCraft.Solver.csproj" />
+    <Content Include="..\..\data\*.tsv;..\..\data\gearsets.json" LinkBase="data" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\data\solver\*" LinkBase="solver" CopyToOutputDirectory="PreserveNewest" />
+    <Compile Include="$(Artisan)\*.cs" LinkBase="Artisan" />
+  </ItemGroup>
+</Project>

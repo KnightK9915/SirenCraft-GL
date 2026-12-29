@@ -1,0 +1,12 @@
+<Project>
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- 只生成 DLL，不生成无签名的 exe 外壳，避免被杀毒软件误报；用 dotnet xxx.dll 运行 -->
+    <UseAppHost>false</UseAppHost>
+  </PropertyGroup>
+</Project>

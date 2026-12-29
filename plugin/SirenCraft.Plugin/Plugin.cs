@@ -1,0 +1,113 @@
+using Dalamud.Game.Command;
+using Dalamud.Interface.Windowing;
+using Dalamud.Plugin;
+using Dalamud.Plugin.Services;
+using SirenCraft.Solver;
+
+namespace SirenCraft.Plugin;
+
+/// <summary>入口：每帧读一次制作状态，交给 <see cref="LiveCraft"/>，再把建议显示出来、发给其他插件。</summary>
+public sealed class Plugin : IDalamudPlugin
+{
+    private const string Command = "/sirencraft";
+
+    private readonly IDalamudPluginInterface _pi;
+    private readonly IFramework _framework;
+    private readonly ICommandManager _commands;
+    private readonly IPluginLog _log;
+    private readonly Settings _settings;
+    private readonly SolveService _service;
+    private readonly GameReader _reader;
+    private readonly LiveCraft _live;
+    private readonly AutoPilot _auto = new();
+    private bool _autoUsed;
+    private readonly Recorder _recorder;
+    private readonly Hotbars _hotbars;
+    private readonly Ipc _ipc;
+    private readonly WindowSystem _windows = new("SirenCraft");
+    private readonly SettingsWindow _settingsWindow;
+    private readonly ReviewWindow _review;
+    private long _quietUntil;
+
+    public Plugin(IDalamudPluginInterface pi, IFramework framework, ICommandManager commands, IPluginLog log, IGameGui gui, ICondition condition, IObjectTable objects, IPlayerState player, IUnlockState unlocks, IDataManager excel, ITextureProvider textures)
+    {
+        (_pi, _framework, _commands, _log) = (pi, framework, commands, log);
+        _settings = pi.GetPluginConfig() as Settings ?? new();
+        _service = SolveService.Load(Path.Combine(pi.AssemblyLocation.DirectoryName!, "data"));
+        _reader = new(gui, condition, objects, player, unlocks, excel, _service.Data, _settings);
+        _live = new(_service);
+        _recorder = new(Path.Combine(pi.GetPluginConfigDirectory(), "records"), log);
+        _recorder.Load(_service.Data);
+        _hotbars = new(gui, _service.Data);
+        void Save() => pi.SavePluginConfig(_settings);
+        var panel = new EnginePanel(textures, excel, _service.Data);
+        _review = new(_live, _service, panel);
+        _settingsWindow = new(_settings, _recorder, _auto, _review, Save);
+        _windows.AddWindow(new HintWindow(_live, _settings, gui, panel, _auto, Save));
+        _windows.AddWindow(_review);
+        _windows.AddWindow(new PrepareWindow(_reader, _settings, gui));
+        _windows.AddWindow(_settingsWindow);
+        _ipc = new(pi, _service);
+
+        _live.AdviceChanged += _ipc.Publish;
+        _live.Ended += outcome => { if (_settings.KeepRecords) _recorder.Save(_service.Data, _live, outcome, _autoUsed); _autoUsed = false; };
+        pi.UiBuilder.Draw += Draw;
+        pi.UiBuilder.OpenConfigUi += OpenSettings;
+        pi.UiBuilder.OpenMainUi += OpenSettings;
+        commands.AddHandler(Command, new CommandInfo((_, what) => Open(what.Trim())) { HelpMessage = "打开设置；加 演示 看一局演示，加 复盘 看上一局" });
+        framework.Update += Tick;
+    }
+
+    private void Tick(IFramework _)
+    {
+        if (Environment.TickCount64 < _quietUntil) return;
+        try
+        {
+            _live.Analyse = _settings.ShowEngine;
+            _live.Update(_reader.Read());
+            _review.Tick();
+            if (_settings.AutoPress) PressNext();
+        }
+        catch (Exception e)
+        {
+            // 游戏更新后读取方式可能失效：停一会儿再试，不要每帧刷日志
+            _quietUntil = Environment.TickCount64 + 10_000;
+            _log.Error(e, "读取制作状态失败，10 秒后重试");
+        }
+    }
+
+    private void PressNext()
+    {
+        uint Id(Core.CraftAction a) => _service.Data.ActionId(a, _live.Recipe!.Job);
+        var next = _auto.Next(_live, Environment.TickCount64, a => GameReader.Usable(Id(a)));
+        if (next == Core.CraftAction.None) return;
+        _autoUsed = true;
+        GameReader.Press(Id(next));
+    }
+
+    private void Draw()
+    {
+        _windows.Draw();
+        if (_settings.HighlightHotbar && _live.Advice is { Ok: true } a) _hotbars.Highlight(a.Action);
+    }
+
+    private void Open(string what)
+    {
+        if (what is "演示" or "demo") _review.Demonstrate();
+        else if (what is "复盘" or "review") _review.Review();
+        else _settingsWindow.Toggle();
+    }
+
+    private void OpenSettings() => _settingsWindow.IsOpen = true;
+
+    public void Dispose()
+    {
+        _framework.Update -= Tick;
+        _commands.RemoveHandler(Command);
+        _pi.UiBuilder.Draw -= Draw;
+        _pi.UiBuilder.OpenConfigUi -= OpenSettings;
+        _pi.UiBuilder.OpenMainUi -= OpenSettings;
+        _windows.RemoveAllWindows();
+        _ipc.Dispose();
+    }
+}

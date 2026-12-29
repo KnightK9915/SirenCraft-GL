@@ -1,0 +1,393 @@
+using System.Text.Json;
+using SirenCraft.Core;
+using SirenCraft.Solver;
+
+/// <summary>不依赖外部参考的自检：数据完整、属性对得上公布值、规则的已知数值、随机制作不越界。</summary>
+static class SelfTest
+{
+    private static int _failed, _passed;
+
+    private static void Check(string name, bool ok, string detail = "")
+    {
+        if (ok) _passed++; else { _failed++; Console.WriteLine($"失败 {name} {detail}"); }
+    }
+
+    private static void Equal<T>(string name, T actual, T expected) => Check(name, Equals(actual, expected), $"得到 {actual}，应为 {expected}");
+
+    public static int Run(GameData data)
+    {
+        Tables(data);
+        Presets(data);
+        Rules();
+        AllRecipes(data);
+        Fuzz(data);
+        Tracker(data);
+        Service(data);
+        Live(data);
+        Auto(data);
+        Console.WriteLine($"自检：通过 {_passed}，失败 {_failed}");
+        return _failed == 0 ? 0 : 1;
+    }
+
+    /// <summary>插件只看得到界面上的数值：随机制作，检查能否由前后两次画面认出技能，并还原看不到的部分。</summary>
+    private static void Tracker(GameData data)
+    {
+        var rng = new Rng(20261229);
+        var recipes = data.Recipes.Values.Where(r => r.RequiredStatus == 0).ToArray();
+        int steps = 0, unknown = 0, hidden = 0, blind = 0;
+        for (var i = 0; i < 4000; i++)
+        {
+            var r = recipes[(int)(rng.NextDouble() * recipes.Length)];
+            CraftSpec s;
+            try { s = CraftFactory.Create(data, r, Crafter.FromTotal(new(5300, 5100, 640), 100, rng.NextDouble() < 0.5)); } catch (NotSupportedException) { continue; }
+            var st = Simulator.Initial(s);
+            var guess = st;
+            while (!Simulator.IsFinished(s, st) && st.Step < 60)
+            {
+                var usable = ActionInfo.All.ToArray().Where(a => Simulator.Check(s, st, a.Action) == ActionError.None).ToArray();
+                if (usable.Length == 0) break;
+                var a = usable[(int)(rng.NextDouble() * usable.Length)].Action;
+                var before = st;
+                st = Simulator.Step(s, st, a, ref rng);
+                var seen = CraftTracker.Visible(st) with { MaterialMiracleMs = st.MaterialMiracleMs };
+                var found = CraftTracker.Advance(s, before, seen, a);
+                steps++;
+                if (found.Action == CraftAction.None) unknown++;
+                else if (!Simulator.IsFinished(s, st) && found.State != st) hidden++;
+                // 不给提示、并且一路沿用自己认出来的状态
+                guess = CraftTracker.Advance(s, guess, seen).State;
+                if (!Simulator.IsFinished(s, st) && guess != st) blind++;
+            }
+        }
+        Check("认出每一步", unknown == 0, $"{unknown}/{steps} 步认不出");
+        Check("还原看不到的状态", hidden == 0, $"{hidden}/{steps} 步还原错");
+        Console.WriteLine($"按键识别：{steps} 步，认不出 {unknown}，按提示还原错 {hidden}；完全不给提示时隐藏状态有出入 {100.0 * blind / steps:0.00}%");
+    }
+
+    /// <summary>跨插件接口：JSON 进出、连续打完一次制作、出错时给出说明。</summary>
+    private static void Service(GameData data)
+    {
+        var service = SolveService.Load(data.Directory);
+        SolveReply Ask(string json) => JsonSerializer.Deserialize<SolveReply>(service.Solve(json), SolveService.Json)!;
+        const string Who = "\"craftsmanship\":5700,\"control\":5600,\"cp\":650,\"level\":100";
+        foreach (var bad in new[] { "", "null", "[]", "{", "{\"recipe\":-1," + Who + "}", "{\"recipe\":38253}", "{\"recipe\":38253," + Who + ",\"state\":{\"condition\":\"乱写\"}}" })
+            Check($"错误请求 {bad}", Ask(bad) is { Ok: false, Error.Length: > 0 });
+        var finished = 0;
+        foreach (var (id, _, _) in data.Suite)
+        {
+            if (!service.CanSolve(id)) continue;
+            var request = new SolveRequest { Recipe = id, Craftsmanship = 5700, Control = 5600, Cp = 650, Specialist = true };
+            var (r, s, _) = service.Prepare(request);
+            var st = Simulator.Initial(s);
+            var rng = new Rng((ulong)id);
+            while (!Simulator.IsFinished(s, st) && st.Step < 200)
+            {
+                var reply = Ask(JsonSerializer.Serialize(request with { State = StateDto.From(st) }, SolveService.Json));
+                if (!reply.Ok) { Check($"{id} 第 {st.Step} 步", false, reply.Error!); break; }
+                Check($"{id} 技能编号", data.ActionOf(reply.ActionId) == reply.Action && reply.ActionId == data.ActionId(reply.Action, r.Job));
+                Check($"{id} 技能可用", Simulator.Check(s, st, reply.Action) == ActionError.None, $"第 {st.Step} 步 {reply.Name}");
+                st = Simulator.Step(s, st, reply.Action, ref rng);
+            }
+            if (Simulator.Outcome(s, st) == CraftOutcome.Completed) finished++;
+        }
+        Console.WriteLine($"求解接口：{data.Suite.Count} 个代表配方各做一次，做成 {finished}");
+        Parallel.For(0, 200, i => Check2(service, i));
+        static void Check2(SolveService x, int i)
+        {
+            var q = new SolveRequest { Recipe = i % 2 == 0 ? 38253 : 35499, Craftsmanship = 5700, Control = 5600, Cp = 650 };
+            if (!x.Solve(q).Ok) throw new InvalidOperationException("并发求解出错");
+        }
+    }
+
+    /// <summary>假装是游戏：按 60 帧喂画面，技能执行中数值先变、增益晚几帧才变，有时不听建议自己乱按。</summary>
+    private static void Live(GameData data)
+    {
+        var service = SolveService.Load(data.Directory);
+        var rng = new Rng(7);
+        int wrong = 0, presses = 0, ended = 0, mismatched = 0, crafts = 0, missing = 0, miracles = 0, overdrawn = 0, views = 0;
+        var phases = new int[3];
+        var live = new LiveCraft(service, background: false) { Analyse = true, SearchDepth = 2 };
+        live.Ended += o => { ended++; if (o != _expected) mismatched++; };
+        long time = 1000;
+        foreach (var (id, _, _) in data.Suite)
+        {
+            if (!service.CanSolve(id)) continue;
+            for (var round = 0; round < 5; round++)
+            {
+                crafts++;
+                var who = new SolveRequest { Recipe = id, Craftsmanship = 5700, Control = 5600, Cp = 650, Specialist = round % 2 == 0 };
+                var (r, s, _) = service.Prepare(who);
+                var st = Simulator.Initial(s);
+                var (tick, done) = (0, 0.0);
+                // 能工巧匠图纸从 0 到 5 张都试，用一次专家技能少一张
+                var sheets = crafts % 6;
+                bool Costs(CraftAction x) => x is CraftAction.CarefulObservation or CraftAction.HeartAndSoul or CraftAction.QuickInnovation;
+                // 奇迹之材的倒计时每帧都在走
+                Sighting See(in CraftState x, bool busy) => new(who, CraftTracker.Visible(x) with { MaterialMiracleMs = x.MaterialMiracleMs > 0 ? Math.Max(1, x.MaterialMiracleMs - tick++ % 50 * 16) : 0 }, (s.MaxProgress, s.MaxQuality, s.MaxDurability), busy, sheets, true, null, time += 16);
+                // 界面刚打开时制作力晚几帧才回满
+                for (var i = 0; i < 5; i++) live.Update(See(st with { CP = 3 }, false));
+                for (var i = 0; i < 3; i++) live.Update(See(st, false));
+                if (!live.FromStart) missing++;
+                while (!Simulator.IsFinished(s, st) && st.Step < 200)
+                {
+                    miracles += st.MaterialMiracleMs > 0 ? 1 : 0;
+                    if (live.State with { MaterialMiracleMs = 0 } != st with { MaterialMiracleMs = 0 } || live.State.MaterialMiracleMs > 0 != st.MaterialMiracleMs > 0) { wrong++; break; }
+                    if (live.Advice is not { Ok: true } advice) { missing++; break; }
+                    if (live.Game is { } playing) { if (playing.Done < done || playing.Done > 1) views++; done = playing.Done; phases[(int)Phases.Of(done)]++; }
+                    var a = advice.Action;
+                    if (Costs(a) && sheets == 0) overdrawn++;
+                    if (live.ShortOfDelineations != (sheets < Advisor.SpecialistUses(st))) overdrawn++;
+                    if (round == 4 && rng.NextDouble() < 0.3)
+                    {
+                        var usable = ActionInfo.All.ToArray().Where(x => Simulator.Check(s, st, x.Action) == ActionError.None && !(Costs(x.Action) && sheets == 0)).ToArray();
+                        a = usable[rng.Next(usable.Length)].Action;
+                    }
+                    var before = st;
+                    st = Simulator.Step(s, st, a, ref rng);
+                    if (Costs(a)) sheets--;
+                    presses++;
+                    for (var i = 0; i < 5; i++) live.Update(See(before, true));
+                    // 数值先到，增益和球色还是旧的；动作标记有时比增益先结束
+                    var half = before with { Progress = st.Progress, Quality = st.Quality, Durability = st.Durability, CP = st.CP, Step = st.Step };
+                    var late = rng.NextDouble() < 0.3;
+                    if (!Simulator.IsFinished(s, st)) for (var i = 0; i < 6; i++) live.Update(See(half, !late || i < 3));
+                    // 技能之间隔约一秒，设计变动抽到同样球色时要靠这段时间认出来
+                    for (var i = 0; i < 60; i++) live.Update(See(st, false));
+                }
+                _expected = Simulator.Outcome(s, st);
+                live.Update(null);
+                if (live.Game is not { } game) { views++; continue; }
+                if (game.Done != 1 || game.Outcome != _expected || game.Quality != st.Quality || game.Looks.Count != game.Steps.Count) views++;
+                foreach (var x in game.Looks.Values)
+                    if (x.Win < 0 || x.Made > 1 || x.Win > x.Made || x.Lines.Length == 0 || x.Lines.Any(l => l.Actions.Length == 0) || x.Tiers.Zip(x.Tiers.Skip(1)).Any(t => t.First.Chance < t.Second.Chance)) views++;
+                foreach (var (i, loss) in game.Losses) if (loss is < 0 or > 1 || game.Steps[i].Action == game.Steps[i].Suggested) views++;
+            }
+        }
+        Check("逐帧跟踪状态一致", wrong == 0 && missing == 0, $"{wrong} 局跟丢，{missing} 局没有建议");
+        Check("前期、中期、后期都有份", phases.All(x => x > presses / 6), string.Join("/", phases));
+        Check("局面分析完整且合理", views == 0, $"{views} 处");
+        Check("专家技能不超过图纸张数", overdrawn == 0, $"{overdrawn} 次");
+        Check("每局都有结果且正确", ended == crafts && mismatched == 0, $"{ended}/{crafts}，结果不符 {mismatched}");
+        Console.WriteLine($"前期 / 中期 / 后期的步数：{string.Join(" / ", phases)}");
+        Console.WriteLine($"逐帧跟踪：{crafts} 局 {presses} 次按键（奇迹之材期间 {miracles} 次），跟丢 {wrong}，没有建议 {missing}，结果不符 {mismatched}");
+    }
+    private static CraftOutcome _expected;
+
+    /// <summary>
+    /// 由自动按技能驱动整局。时间照实机：长动作 2.06 秒、短动作 1.03 秒，结果在动作中途出现，增益和球色随机晚到，偶尔按键被吞。
+    /// 检查按出去的每一下都是当时状态的正解，并量出动作结束到按下一个的空档。
+    /// </summary>
+    private static void Auto(GameData data)
+    {
+        var service = SolveService.Load(data.Directory);
+        var rng = new Rng(11);
+        int lost = 0, presses = 0, stopped = 0, foreseen = 0, steps = 0, crafts = 0, bad = 0;
+        long idle = 0, recorded = 0;
+        var (gaps, real) = (new List<int>(), new List<int>());
+        foreach (var (id, _, _) in data.Suite)
+        {
+            if (!service.CanSolve(id)) continue;
+            for (var round = 0; round < 3; round++)
+            {
+                crafts++;
+                var live = new LiveCraft(service, background: false) { SearchDepth = round == 2 ? 3 : 2 };
+                var auto = new AutoPilot();
+                var who = new SolveRequest { Recipe = id, Craftsmanship = 5700, Control = 5600, Cp = 650, Specialist = round != 1 };
+                var (_, s, advisor) = service.Prepare(who with { Depth = live.SearchDepth });
+                var (st, shown) = (Simulator.Initial(s), Simulator.Initial(s));
+                var sheets = rng.Next(6);
+                // 制作练习会不会消耗图纸还不确定，两种都试
+                var practice = round == 2;
+                // 实机见到的是动作结束那一帧才出结果；中途就出的也试
+                var atEnd = round != 0;
+                var time = 1000L;
+                CraftAction Frame(bool busy)
+                {
+                    live.Update(new(who, CraftTracker.Visible(shown) with { MaterialMiracleMs = shown.MaterialMiracleMs }, (s.MaxProgress, s.MaxQuality, s.MaxDurability), busy, sheets, true, null, time));
+                    time += 16;
+                    return busy ? CraftAction.None : auto.Next(live, time, _ => true);
+                }
+                var free = time;
+                while (!Simulator.IsFinished(s, st) && st.Step < 200 && auto.Stopped == null)
+                {
+                    var a = Frame(false);
+                    if (a == CraftAction.None) { if (time - free > 20_000) break; continue; }
+                    if (rng.NextDouble() < 0.02) continue; // 按键被吞
+                    if (Simulator.Check(s, st, a) != ActionError.None || a != advisor.Advise(st, delineations: sheets).Action) { bad++; break; }
+                    presses++;
+                    if (presses > 1 && time - free < 2500) { (atEnd ? real : gaps).Add((int)(time - free)); idle += time - free; }
+                    var before = st;
+                    st = Simulator.Step(s, st, a, ref rng);
+                    var frames = ActionInfo.Of(a).Seconds > 2 ? 128 : 64;
+                    var (values, buffs, color) = atEnd ? (frames, 0, 0) : (frames / 2 + rng.Next(10), rng.Next(8), rng.Next(16));
+                    for (var f = 0; f < frames; f++)
+                    {
+                        if (f >= values) shown = shown with { Progress = st.Progress, Quality = st.Quality, Durability = st.Durability, CP = st.CP, Step = st.Step };
+                        if (f >= values + buffs) shown = st with { Condition = shown.Condition };
+                        if (f >= values + color) shown.Condition = st.Condition;
+                        if (f == values && !practice && a is CraftAction.CarefulObservation or CraftAction.HeartAndSoul or CraftAction.QuickInnovation && f == values && !practice) sheets--;
+                        Frame(true);
+                        if (Simulator.IsFinished(s, live.State)) break;
+                    }
+                    shown = st;
+                    if (atEnd && !practice && a is CraftAction.CarefulObservation or CraftAction.HeartAndSoul or CraftAction.QuickInnovation && atEnd && !practice) sheets--;
+                    free = time;
+                }
+                if (auto.Stopped != null) stopped++;
+                if (!Simulator.IsFinished(s, st)) lost++;
+                foreseen += live.Foreseen;
+                recorded += live.Steps.Skip(1).Where(x => x.Gap is > 0 and < 2500).Sum(x => (long)x.Gap);
+                steps += live.Steps.Count;
+                live.Update(null);
+            }
+        }
+        Check("自动按技能全程正确", lost == 0 && stopped == 0 && bad == 0, $"{lost} 局没做完，{stopped} 局停下，按错 {bad}");
+        Check("记录的空档和实际一致", Math.Abs(recorded - idle) <= 40L * (gaps.Count + real.Count), $"记录 {recorded}，实际 {idle}");
+        real.Sort();
+        Console.WriteLine($"自动按技能：{crafts} 局 {presses} 次，按错 {bad}，停下 {stopped}，没做完 {lost}；提前算好 {100.0 * foreseen / steps:0}%；动作结束到按下一个平均 {real.Average():0} 毫秒，90% 在 {real[real.Count * 9 / 10]} 毫秒内（结果中途就出时平均 {gaps.Average():0}）");
+    }
+
+    private static void Tables(GameData data)
+    {
+        // 导出时数过的数目，确认读进来没有少
+        using var version = JsonDocument.Parse(File.ReadAllText(Path.Combine(data.Directory, "version.json")));
+        int Exported(string name) => version.RootElement.GetProperty(name).GetInt32();
+        Equal("配方数", data.Recipes.Count, Exported("recipes"));
+        Equal("高难配方数", data.Recipes.Values.Count(r => r.ExpertFlag), Exported("expert"));
+        Equal("限定专家配方数", data.Recipes.Values.Count(r => r.SpecialistOnly), Exported("specialist"));
+        var actions = data.Actions.ToDictionary(a => a.Id);
+        foreach (var i in ActionInfo.All)
+        {
+            Check($"技能表含 {i.Name}", actions.ContainsKey(i.GameId));
+            if (!actions.TryGetValue(i.GameId, out var a)) continue;
+            Equal($"{i.Name} 名称", i.Name, a.Name);
+            if (!i.Has(ActionTraits.Mission)) Equal($"{i.Name} 等级", (int)i.Level, a.Level);
+            Equal($"{i.Name} 制作力", (int)i.CP, a.CP);
+        }
+        foreach (var (id, kind, _) in data.Suite)
+            Check($"代表配方 {id}", data.Recipes.TryGetValue(id, out var r) && r.Kind == kind);
+    }
+
+    private static void Presets(GameData data)
+    {
+        for (var job = 0; job < 8; job++)
+            foreach (var g in GearSet.Load(data, job))
+            {
+                if (g.Published is { } p) Equal($"{Recipe.JobNames[job]} {g.Name} 总属性", g.Stats, p);
+                Equal($"{Recipe.JobNames[job]} {g.Name} 主副手", g.Pieces.Count, 12);
+            }
+        // 来源给出的带食药结果：全禁断套 649 制作力 + 椒麻鳗鱼 HQ 100 + 魔匠药液 HQ 27
+        var high = GearSet.Load(data, 0).Single(g => g.Id == "high");
+        Equal("高档套食药后", high.ToCrafter().Total, new Stats(5811, 5461 + 115, 649 + 100 + 27));
+        Equal("专家加成", high.ToCrafter(false, true).Total, new Stats(5831, 5481, 664));
+    }
+
+    private static CraftSpec Spec(int progress, int quality, int maxProgress = 10000, int maxQuality = 50000, int durability = 80) => new()
+    {
+        MaxProgress = maxProgress, MaxQuality = maxQuality, MaxDurability = durability, MaxCP = 700, BaseProgress = progress, BaseQuality = quality, Level = 100,
+        Specialist = true, ConditionOdds = [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], GoodReturnsToNormal = true,
+    };
+
+    private static CraftState Play(CraftSpec s, CraftState st, params CraftAction[] actions)
+    {
+        foreach (var a in actions)
+        {
+            Equal($"可以使用 {a}", Simulator.Check(s, st, a), ActionError.None);
+            st = Simulator.Apply(s, st, a, true, Condition.Normal);
+        }
+        return st;
+    }
+
+    private static void Rules()
+    {
+        var s = Spec(300, 430);
+        // Artisan 作者记录的游戏内数值
+        Equal("品质单精度取整", Simulator.QualityGain(s, new CraftState { InnerQuiet = 3, Innovation = 1, Durability = 80 }, CraftAction.PreparatoryTouch), 1676);
+
+        var st = Play(s, Simulator.Initial(s), CraftAction.MuscleMemory);
+        Equal("坚信进展", st.Progress, 900);
+        Equal("坚信 5 次", (int)st.MuscleMemory, 5);
+        st = Play(s, st, CraftAction.Veneration, CraftAction.Groundwork);
+        Equal("坚信+崇敬+坯料制作", st.Progress, 900 + 300 * 360 / 100 * 5 / 2);
+
+        st = Play(s, Simulator.Initial(s), CraftAction.BasicTouch, CraftAction.StandardTouch, CraftAction.AdvancedTouch);
+        Equal("加工三连制作力", (int)st.CP, 700 - 54);
+        st = Play(s, Simulator.Initial(s), CraftAction.StandardTouch, CraftAction.AdvancedTouch);
+        Equal("单独中级加工不接上级加工", (int)st.CP, 700 - 32 - 46);
+        st = Play(s, Simulator.Initial(s), CraftAction.Observe, CraftAction.AdvancedTouch);
+        Equal("观察接上级加工", (int)st.CP, 700 - 7 - 18);
+        st = Play(s, Simulator.Initial(s), CraftAction.BasicTouch, CraftAction.RefinedTouch);
+        Equal("精炼加工连击内静", (int)st.InnerQuiet, 3);
+
+        st = Play(s, Simulator.Initial(s), CraftAction.TrainedPerfection, CraftAction.Observe, CraftAction.PreparatoryTouch, CraftAction.BasicTouch);
+        Equal("绝技免一次耐久", (int)st.Durability, 70);
+        st = Play(s, Simulator.Initial(s), CraftAction.WasteNot, CraftAction.PreparatoryTouch) with { Condition = Condition.Sturdy };
+        Equal("俭约", (int)st.Durability, 70);
+        Equal("俭约加结实", Simulator.DurabilityCost(st, CraftAction.BasicTouch), 3);
+        st = Play(s, Simulator.Initial(s), CraftAction.BasicTouch, CraftAction.BasicTouch, CraftAction.Manipulation, CraftAction.Observe);
+        Equal("掌握", (int)st.Durability, 65);
+        Equal("首次作业技能不因专家技能失效", Simulator.Check(s, Play(s, Simulator.Initial(s), CraftAction.HeartAndSoul, CraftAction.QuickInnovation), CraftAction.Reflect), ActionError.None);
+
+        st = Play(s, Simulator.Initial(s), CraftAction.HeartAndSoul) with { Condition = Condition.Good };
+        Check("高品质时保留专心致志", Simulator.Apply(s, st, CraftAction.PreciseTouch, true, Condition.Normal).HeartAndSoulActive);
+        Check("通常时消耗专心致志", !Simulator.Apply(s, st with { Condition = Condition.Normal }, CraftAction.PreciseTouch, true, Condition.Normal).HeartAndSoulActive);
+        st = Simulator.Initial(s) with { Progress = 9990, FinalAppraisal = 2 };
+        st = Simulator.Apply(s, st, CraftAction.BasicSynthesis, true, Condition.Normal);
+        Equal("最终确认", (st.Progress, (int)st.FinalAppraisal), (9999, 0));
+        st = Simulator.Initial(s) with { Durability = 10, Manipulation = 3 };
+        Equal("掌握救不了耐久归零", Simulator.Outcome(s, Simulator.Apply(s, st, CraftAction.BasicTouch, true, Condition.Normal)), CraftOutcome.Broken);
+    }
+
+    /// <summary>每个配方在几种等级、每套配装下都能建立，数值合理。</summary>
+    private static void AllRecipes(GameData data)
+    {
+        var sets = Enumerable.Range(0, 8).Select(j => GearSet.Load(data, j)).ToArray();
+        var bad = 0; var seen = 0;
+        foreach (var r in data.Recipes.Values)
+            foreach (var g in sets[r.Job])
+            {
+                var s = CraftFactory.Create(data, r, g.ToCrafter(), r.Ingredients.Select(i => i.Amount).ToArray());
+                seen++;
+                var ok = s.MaxProgress > 0 && s.MaxDurability > 0 && s.BaseProgress > 0 && s.BaseQuality > 0 && s.InitialQuality <= s.MaxQuality
+                    && s.MinimumQuality <= s.MaxQuality && s.Tiers.Low <= s.MaxQuality && s.Tiers.High <= s.MaxQuality;
+                if (!ok && bad++ < 5) Console.WriteLine($"  异常配方 {r.Id} {r.Name} 难度{s.MaxProgress} 品质{s.MaxQuality} 耐久{s.MaxDurability} 最低{s.MinimumQuality} 档位{s.Tiers} 初期{s.InitialQuality}");
+            }
+        Check($"全部配方 × 配装 {seen} 组可建立", bad == 0, $"异常 {bad}");
+    }
+
+    private static void Fuzz(GameData data)
+    {
+        var recipes = data.Recipes.Values.OrderBy(r => r.Id).ToArray();
+        var sets = Enumerable.Range(0, 8).Select(j => GearSet.Load(data, j)).ToArray();
+        long steps = 0; var bad = 0;
+        var seen = new long[11];
+        ulong Play(int i)
+        {
+            var rng = new Rng((ulong)i);
+            var r = i % 2 == 0 ? recipes[rng.Next(recipes.Length)] : data.Recipes[data.Suite[rng.Next(data.Suite.Count)].Recipe];
+            var g = sets[r.Job][rng.Next(sets[r.Job].Count)];
+            var s = CraftFactory.Create(data, r, g.ToCrafter(rng.Next(2) == 0, rng.Next(2) == 0) with { Level = 100 - rng.Next(40) });
+            var st = Simulator.Initial(s);
+            ulong hash = 0;
+            Span<CraftAction> usable = stackalloc CraftAction[64];
+            while (!Simulator.IsFinished(s, st) && st.Step < 200)
+            {
+                var n = 0;
+                foreach (ref readonly var a in ActionInfo.All) if (Simulator.Check(s, st, a.Action) == ActionError.None) usable[n++] = a.Action;
+                if (n == 0) break;
+                st = Simulator.Step(s, st, usable[rng.Next(n)], ref rng);
+                Interlocked.Increment(ref steps); Interlocked.Increment(ref seen[(int)st.Condition]);
+                if (st.CP < 0 || st.CP > s.MaxCP || st.Durability < 0 || st.Durability > s.MaxDurability || st.Quality > s.MaxQuality || st.Progress > s.MaxProgress || st.InnerQuiet > 10)
+                    Interlocked.Increment(ref bad);
+                hash = hash * 31 + (ulong)st.GetHashCode() + (ulong)st.Quality;
+            }
+            return hash;
+        }
+        const int n = 40000;
+        var first = new ulong[n];
+        Parallel.For(0, n, i => first[i] = Play(i));
+        Check($"随机制作 {steps} 步不越界", bad == 0, $"异常 {bad}");
+        Check("相同种子结果相同", Enumerable.Range(0, 500).All(i => Play(i) == first[i]));
+        Check("十一种制作状态都出现过", seen.All(x => x > 0), string.Join(",", seen));
+    }
+}

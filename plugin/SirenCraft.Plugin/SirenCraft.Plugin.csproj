@@ -1,0 +1,19 @@
+<Project Sdk="Dalamud.CN.NET.Sdk/15.0.0">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Platforms>x64</Platforms>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>SirenCraft.Plugin</RootNamespace>
+    <AssemblyName>SirenCraft</AssemblyName>
+    <Version>0.1.0.0</Version>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <OutputPath>bin\$(Configuration)\</OutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\SirenCraft.Solver\SirenCraft.Solver.csproj" />
+    <Content Include="..\..\data\*.tsv;..\..\data\gearsets.json;..\..\data\version.json" LinkBase="data" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\data\solver\expert.net" LinkBase="data\solver" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="SirenCraft.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

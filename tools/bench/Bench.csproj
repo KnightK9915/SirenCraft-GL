@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>sirencraft-bench</AssemblyName>
+    <RootNamespace>SirenCraft.Bench</RootNamespace>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredPGO>true</TieredPGO>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\SirenCraft.Solver\SirenCraft.Solver.csproj" />
+    <Content Include="..\..\data\*.tsv;..\..\data\gearsets.json;..\..\data\version.json" LinkBase="data" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\data\solver\expert.net" LinkBase="data/solver" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

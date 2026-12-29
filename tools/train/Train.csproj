@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- 离线训练价值函数 -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>train</AssemblyName>
+    <RootNamespace>SirenCraft.Training</RootNamespace>
+    <ServerGarbageCollection>true</ServerGarbageCollection>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\SirenCraft.Solver\SirenCraft.Solver.csproj" />
+    <ProjectReference Include="..\..\src\SirenCraft.Arena\SirenCraft.Arena.csproj" />
+    <Content Include="..\..\data\*.tsv;..\..\data\gearsets.json" LinkBase="data" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

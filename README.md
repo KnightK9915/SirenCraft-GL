@@ -1,0 +1,114 @@
+# SirenCraft
+
+最终幻想14 的生产求解器。每按一下技能，它看着当前的球色和剩余资源重新算下一步，普通、收藏品、练级和高难配方用的是同一套东西。
+
+仓库里有求解器本体、国服 Dalamud 插件、一个能离线跑的模拟器，还有训练和评测用的全部代码。
+
+![21 组求解器 × 56 道配方](results/全景.png)
+
+## 成绩
+
+题目和裁判都用 icexiv 的 [craft-solver-bench](https://github.com/icexiv/craft-solver-bench)：56 道配方，从 2.0 到 7.55，19 道是高难。每家遇到的球色和随机数完全一样。
+
+| | 全部 56 题 | 高难 19 题 | 高难每步思考 |
+|---|---|---|---|
+| **SirenCraft**（看 3 层，插件默认） | **98.3%** | **97.7%** | 12 毫秒 |
+| **SirenCraft**（只看 2 层） | **98.3%** | **97.9%** | 1 毫秒 |
+| icexiv 最强档，作者公布 | 98.0% | 95.8% | |
+| icexiv 最强档，在我们机器上重跑 | 97.8% | 95.4% | 43 毫秒 |
+
+![按版本分区](results/分区.png)
+
+高难比 icexiv 高 2 个百分点左右，主要赢在 6.x 莫雯水城那几道。全部 56 题只差零点几，在误差里，算打平；7.x 的常规配方我们还落后一点。
+
+这套题一题只打 30 到 50 局，运气成分不小，所以我们自己又每题打了 200 局：3 层是 98.2% / 97.8%，2 层是 98.1% / 97.7%。多看一层几乎没换来成功率，只是每局少按不到一下。
+
+达标率只看有没有到最高档。按游戏实际给的东西算分是这样：
+
+![规则得分](results/规则得分.png)
+
+内存是短板，91 MB，icexiv 是 Rust 写的，只要十来 MB。算得倒是不慢：
+
+![开销](results/开销.png)
+
+装备跟不上的时候，它会先估一下把握，够不到满分就改冲低一档。代价是低 20 级时满分率不如 icexiv，换来的是做坏的少得多：
+
+![装备跟不上时](results/低装.png)
+
+原始数据都在 `results/`，每道题的成绩、步数、耗时都能查到。
+
+## 它是怎么算的
+
+懂象棋引擎的话一句话就够：一个小的估值网络，外面套期望搜索。
+
+网络不到 400 KB，看一眼局面，给出两个数：做成的把握，以及大概还要几秒。搜索从当前局面往后推 3 层，把每个技能的成功、失败和之后可能出现的球色都展开，叶子交给网络打分，最后挑期望最高的。把握差不多时选省时间的那个。
+
+网络是在模拟器里自己反复打出来的。配方只以数值的形式进网络（难度、品质、耐久、球色概率、你的三维），所以没见过的配方也能打。整个求解器是纯 C#，没有第三方依赖，不联网，也不用显卡。
+
+## 插件
+
+需要国服 Dalamud（API 15）和 .NET 10 SDK，目前要自己编译：
+
+```powershell
+dotnet build plugin/SirenCraft.Plugin -c Release
+```
+
+然后在 Dalamud 设置的“开发插件位置”里填上 `plugin/SirenCraft.Plugin/bin/Release/SirenCraft.dll`。
+
+开始制作后，窗口会贴在制作界面旁边，告诉你下一步按什么、有几成把握、大概还要多久，热键栏上对应的技能也会框出来。下面还有一块引擎面板，列出候选走法、后续变化和把握的走势，嫌占地方可以在设置里关掉。
+
+- `/sirencraft` 打开设置
+- `/sirencraft 演示` 用模拟器演一局，不碰游戏
+- `/sirencraft 复盘` 看上一局哪步是运气，哪步按错了
+
+有个“自动按技能”的开关，**默认关着**。它违反游戏条款，有封号风险，开不开自己决定。
+
+制作记录只存在本机，里面没有角色名和服务器，也可以关掉。
+
+### 给其他插件用
+
+走 Dalamud 的 IPC，只传基本类型和 JSON，不用引用 DLL：
+
+```csharp
+var solve = pi.GetIpcSubscriber<string, string>("SirenCraft.Solve");
+var reply = solve.InvokeFunc("""{ "recipe": 38253, "craftsmanship": 5700, "control": 5600, "cp": 650, "level": 100 }""");
+// { "ok": true, "name": "闲静", "actionId": 100394, "chance": 0.8, "seconds": 170.4, ... }
+```
+
+正在制作时，`SirenCraft.GetNextAction` 直接返回下一步的技能编号，`SirenCraft.AdviceChanged` 在建议变化时通知你。能直接抄的封装在[调用示例.cs](plugin/示例/调用示例.cs)。其他插件打不开自动按技能。
+
+## 还不行的地方
+
+- 上面的成绩全是模拟器里的。实机到现在只做了 6 局，每一步都和模拟器对得上，但 6 局说明不了成功率。
+- 现在的插件默认看 3 层，这个版本只在离线测过，还没进游戏跑。那 6 局用的是早一点的 2 层版。
+- 90 级以上普通配方出高品质的概率，有人说 12%，有人说 25%，我们还没攒够数据，求解时先按 18% 算。
+- 必须有制作设施状态才能做的配方还不支持。
+- 只有国服数据。国际服要改插件的 SDK，数据也要重新导。
+
+## 不进游戏也能玩
+
+```powershell
+dotnet build src/SirenCraft.Cli -c Release
+dotnet src/SirenCraft.Cli/bin/Release/net10.0/sirencraft.dll selftest
+dotnet src/SirenCraft.Cli/bin/Release/net10.0/sirencraft.dll play 38253 --preset high --specialist
+```
+
+不带参数运行会列出所有命令。
+
+## 自己复现
+
+先下载 craft-solver-bench，给它的 `runner` 打上 `tools/bench/runner-windows.patch`（原版只能在 Linux 上跑，补丁只改了启动进程和量内存的部分，模拟器和随机数没动），用 cargo 编译。然后：
+
+```powershell
+dotnet build tools/bench -c Release
+python -X utf8 -I tools/bench/run.py --bench <评测集目录> --runner <bench-runner.exe> --cmd "dotnet tools/bench/bin/Release/net10.0/sirencraft-bench.dll" --out results/bench/sirencraft.json
+python -X utf8 -I tools/chart/charts.py --bench <评测集目录>
+```
+
+想换成自己的网，`tools/train` 是训练程序，只用 CPU。游戏更新以后跑 `tools/update.py`，它会拉新数据、补练，再让新旧两张网对打，没退步才换。
+
+## 感谢
+
+[icexiv-craft](https://github.com/icexiv/icexiv-craft) 是我们一路追着打的对手，评测集也是它的作者做的。[Artisan](https://github.com/PunishXIV/Artisan)、[Craftimizer](https://github.com/WorkingRobot/Craftimizer)、[raphael-rs](https://github.com/KonaeAkira/raphael-rs) 和 [Teamcraft](https://github.com/ffxiv-teamcraft/simulator) 帮我们核对了规则，数据来自 [ffxiv-datamining-cn](https://github.com/thewakingsands/ffxiv-datamining-cn)。具体用了什么见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+
+代码用 MIT 许可。游戏数据和名称归 SQUARE ENIX 所有，本项目和它没有关系。

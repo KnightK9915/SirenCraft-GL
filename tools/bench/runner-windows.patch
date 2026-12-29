@@ -1,0 +1,208 @@
+--- a/runner/Cargo.toml
++++ b/runner/Cargo.toml
+@@ -17,8 +17,7 @@
+ 
+ [dependencies]
+ anyhow = "1"
+-chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+-clap = { version = "4", features = ["derive"] }
+-libc = "0.2"
++chrono = { version = "0.4", default-features = false, features = ["std"] }
++clap = { version = "4", default-features = false, features = ["std", "derive", "help", "usage"] }
+ serde = { version = "1", features = ["derive"] }
+ serde_json = "1"
+--- a/runner/src/client.rs
++++ b/runner/src/client.rs
+@@ -3,7 +3,6 @@
+ use serde::de::DeserializeOwned;
+ use serde_json::Value;
+ use std::io::{BufRead, BufReader, BufWriter, Write};
+-use std::os::unix::process::CommandExt;
+ use std::process::{Child, ChildStdin, Command, Stdio};
+ use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
+ use std::sync::{Arc, Mutex};
+@@ -60,24 +59,15 @@
+ 
+ impl SolverClient {
+     pub fn spawn_and_hello(cfg: &SolverConfig) -> Result<Self> {
+-        let mut command = Command::new("sh");
++        // Windows port: no shell, the adapter itself is the measured process. Arguments contain no spaces.
++        let mut words = cfg.cmd.split_whitespace();
++        let mut command = Command::new(words.next().ok_or_else(|| anyhow!("empty solver command"))?);
+         command
+-            .arg("-c")
+-            .arg(&cfg.cmd)
++            .args(words)
+             .stdin(Stdio::piped())
+             .stdout(Stdio::piped())
+             .stderr(Stdio::piped());
+ 
+-        // Put child in its own process group so timeouts/shutdown kill the whole subtree cleanly.
+-        unsafe {
+-            command.pre_exec(|| {
+-                if libc::setpgid(0, 0) != 0 {
+-                    return Err(std::io::Error::last_os_error());
+-                }
+-                Ok(())
+-            });
+-        }
+-
+         let mut child = command
+             .spawn()
+             .with_context(|| format!("failed to spawn solver command: {}", cfg.cmd))?;
+@@ -359,12 +349,6 @@
+ 
+     pub fn kill_tree(&mut self) {
+         self.cleaned_up = true;
+-        let pgid = self.pid as libc::pid_t;
+-        if pgid > 0 {
+-            unsafe {
+-                libc::kill(-pgid, libc::SIGKILL);
+-            }
+-        }
+         let _ = self.child.kill();
+         let _ = self.child.wait();
+     }
+--- a/runner/src/evaluator.rs
++++ b/runner/src/evaluator.rs
+@@ -1,5 +1,5 @@
+ use anyhow::{Result, anyhow};
+-use chrono::Utc;
++use chrono::{DateTime, Utc};
+ use serde::{Deserialize, Serialize};
+ use serde_json::Value;
+ use std::collections::{BTreeMap, HashSet};
+@@ -406,7 +406,7 @@
+ 
+     let meta = ReportMeta {
+         schema_version: "1.0.0".to_string(),
+-        generated_at_utc: Utc::now().to_rfc3339(),
++        generated_at_utc: DateTime::<Utc>::from(std::time::SystemTime::now()).to_rfc3339(),
+         solver_id: cfg.solver_id.clone(),
+         solver_label: cfg.solver_label.clone(),
+         solver_name,
+--- a/runner/src/proc_monitor.rs
++++ b/runner/src/proc_monitor.rs
+@@ -135,82 +135,55 @@
+     (rss_kib, hwm_kib, threads)
+ }
+ 
+-/// System clock ticks per second (`CLK_TCK`, typically 100 on Linux).
++/// Windows port: GetProcessTimes counts in 100 ns units.
+ pub fn clock_ticks_per_sec() -> f64 {
+-    let hz = unsafe { libc::sysconf(libc::_SC_CLK_TCK) };
+-    if hz > 0 { hz as f64 } else { 100.0 }
++    10_000_000.0
+ }
+ 
+-/// Snapshot the entire live process tree rooted at `root_pid` by reading `/proc`.
+-pub fn sample_process_tree(root_pid: u32) -> TreeSnapshot {
+-    let Ok(entries) = fs::read_dir("/proc") else {
+-        return TreeSnapshot::default();
+-    };
+-
+-    let mut stats: HashMap<u32, ProcStatEntry> = HashMap::new();
+-    let mut children_map: HashMap<u32, Vec<u32>> = HashMap::new();
+-
+-    for entry in entries.flatten() {
+-        let name = entry.file_name();
+-        let Some(name_str) = name.to_str() else {
+-            continue;
+-        };
+-        if !name_str.bytes().all(|b| b.is_ascii_digit()) {
+-            continue;
+-        }
+-        let Ok(pid) = name_str.parse::<u32>() else {
+-            continue;
+-        };
+-        let stat_path = format!("/proc/{pid}/stat");
+-        if let Ok(content) = fs::read_to_string(stat_path)
+-            && let Some(parsed) = parse_proc_stat(&content)
+-        {
+-            children_map.entry(parsed.ppid).or_default().push(pid);
+-            stats.insert(pid, parsed);
+-        }
+-    }
+-
+-    if !stats.contains_key(&root_pid) {
+-        return TreeSnapshot::default();
+-    }
+-
+-    let mut visited: HashSet<u32> = HashSet::new();
+-    let mut queue: VecDeque<u32> = VecDeque::new();
+-    visited.insert(root_pid);
+-    queue.push_back(root_pid);
++#[repr(C)]
++#[derive(Default)]
++struct MemoryCounters {
++    cb: u32,
++    page_faults: u32,
++    peak_working_set: usize,
++    working_set: usize,
++    rest: [usize; 6],
++}
+ 
+-    let mut snap = TreeSnapshot {
+-        alive: true,
+-        ..TreeSnapshot::default()
+-    };
++#[link(name = "kernel32")]
++unsafe extern "system" {
++    fn OpenProcess(access: u32, inherit: i32, pid: u32) -> isize;
++    fn CloseHandle(handle: isize) -> i32;
++    fn K32GetProcessMemoryInfo(process: isize, counters: *mut MemoryCounters, size: u32) -> i32;
++    fn GetProcessTimes(process: isize, created: *mut u64, exited: *mut u64, kernel: *mut u64, user: *mut u64) -> i32;
++}
+ 
+-    while let Some(pid) = queue.pop_front() {
+-        snap.process_count += 1;
+-        if let Some(st) = stats.get(&pid) {
+-            snap.total_cpu_ticks = snap
+-                .total_cpu_ticks
+-                .saturating_add(st.utime)
+-                .saturating_add(st.stime)
+-                .saturating_add(st.cutime)
+-                .saturating_add(st.cstime);
++/// Windows port: working set and CPU time of the adapter process (it has no children here).
++pub fn sample_process_tree(root_pid: u32) -> TreeSnapshot {
++    const QUERY_LIMITED_INFORMATION: u32 = 0x1000;
++    unsafe {
++        let process = OpenProcess(QUERY_LIMITED_INFORMATION, 0, root_pid);
++        if process == 0 {
++            return TreeSnapshot::default();
+         }
+-        let status_path = format!("/proc/{pid}/status");
+-        if let Ok(content) = fs::read_to_string(status_path) {
+-            let (rss, hwm, threads) = parse_proc_status(&content);
+-            snap.total_rss_kib = snap.total_rss_kib.saturating_add(rss);
+-            snap.total_hwm_kib = snap.total_hwm_kib.saturating_add(hwm);
+-            snap.total_threads = snap.total_threads.saturating_add(threads);
++        let size = std::mem::size_of::<MemoryCounters>() as u32;
++        let mut memory = MemoryCounters { cb: size, ..Default::default() };
++        let (mut created, mut exited, mut kernel, mut user) = (0u64, 0u64, 0u64, 0u64);
++        let ok = K32GetProcessMemoryInfo(process, &mut memory, size) != 0
++            && GetProcessTimes(process, &mut created, &mut exited, &mut kernel, &mut user) != 0;
++        CloseHandle(process);
++        if !ok {
++            return TreeSnapshot::default();
+         }
+-        if let Some(kids) = children_map.get(&pid) {
+-            for &kid in kids {
+-                if visited.insert(kid) {
+-                    queue.push_back(kid);
+-                }
+-            }
++        TreeSnapshot {
++            alive: true,
++            process_count: 1,
++            total_rss_kib: memory.working_set as u64 / 1024,
++            total_hwm_kib: memory.peak_working_set as u64 / 1024,
++            total_threads: 0,
++            total_cpu_ticks: kernel + user,
+         }
+     }
+-
+-    snap
+ }
+ 
+ /// Resource metrics aggregated over one recipe evaluation window.

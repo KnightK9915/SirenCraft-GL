@@ -1,0 +1,84 @@
+using Dalamud.Bindings.ImGui;
+using Dalamud.Interface.Windowing;
+using SirenCraft.Core;
+using SirenCraft.Solver;
+
+namespace SirenCraft.Plugin;
+
+/// <summary>复盘上一局，或者看一局演示。</summary>
+public sealed class ReviewWindow : Window
+{
+    private readonly LiveCraft _live;
+    private readonly SolveService _service;
+    private readonly EnginePanel _panel;
+    private Demo? _demo;
+
+    public ReviewWindow(LiveCraft live, SolveService service, EnginePanel panel) : base("SirenCraft 复盘###SirenCraftReview", ImGuiWindowFlags.AlwaysAutoResize) => (_live, _service, _panel) = (live, service, panel);
+
+    public void Review() => (_demo, IsOpen) = (null, true);
+    public void Demonstrate() => (_demo, IsOpen) = (new(_service), true);
+
+    public override void OnClose() => _demo = null;
+
+    /// <summary>推进演示。只在模拟器里算，不碰游戏，也不写记录。</summary>
+    public void Tick() => _demo?.Tick();
+
+    public override void Draw()
+    {
+        var game = _demo?.Live.Game ?? (_demo == null ? _live.Game : null);
+        if (game == null) { ImGui.TextUnformatted(_demo != null ? "准备中…" : "还没有做过东西，做完一局再来看"); return; }
+        ImGui.TextUnformatted($"{(_demo != null ? "演示：" : "")}{game.Recipe.Name}");
+        ImGui.SameLine();
+        ImGui.TextDisabled(game.Outcome switch
+        {
+            CraftOutcome.InProgress => $"第 {game.Steps.Count + 1} 步",
+            CraftOutcome.Completed => $"做成，{game.Steps.Count} 步，品质 {game.Quality} / {game.Spec.MaxQuality}",
+            _ => $"没做成，{game.Steps.Count} 步",
+        });
+        _panel.Draw(game, _demo is { Live.Spec: not null } ? _demo.Live : null, _demo != null ? 6 : 60);
+    }
+}
+
+/// <summary>用模拟器自动演一局，给人看界面长什么样。</summary>
+internal sealed class Demo
+{
+    private const int ActionMs = 900, PauseMs = 500;
+    private readonly SolveRequest _who;
+    private readonly CraftSpec _spec;
+    private readonly long _from = Environment.TickCount64;
+    private Rng _rng = new((ulong)Environment.TickCount64);
+    private CraftState _state, _next;
+    private long _until, _idleFrom;
+    private bool _busy, _done;
+    private static int _turn;
+
+    public LiveCraft Live { get; }
+
+    public Demo(SolveService service)
+    {
+        // 每次换一种：必要品质、收藏品、只求 HQ
+        var suite = service.Data.Suite.Select(x => service.Data.Recipes[x.Recipe]).Where(r => service.CanSolve(r.Id)).ToArray();
+        Recipe?[] kinds = [suite.FirstOrDefault(r => r.Collectable && r.RequiredQuality == 0), suite.FirstOrDefault(r => r.RequiredQuality > 0), suite.FirstOrDefault(r => r.CanHq && !r.Collectable && r.RequiredQuality == 0)];
+        var recipe = (kinds[_turn++ % kinds.Length] ?? suite[0]).Id;
+        _who = new() { Recipe = recipe, Craftsmanship = 5300, Control = 5100, Cp = 600, Specialist = false };
+        _spec = service.Prepare(_who).Item2;
+        Live = new(service) { Analyse = true };
+        _state = Simulator.Initial(_spec);
+        _idleFrom = _from;
+    }
+
+    public void Tick()
+    {
+        if (_done) return;
+        var now = Environment.TickCount64;
+        if (_busy && now >= _until) (_busy, _state, _idleFrom) = (false, _next, now);
+        Live.Update(new(_who, CraftTracker.Visible(_state), (_spec.MaxProgress, _spec.MaxQuality, _spec.MaxDurability), _busy, 99, true, null, now));
+        if (Simulator.IsFinished(_spec, _state) && now - _idleFrom > PauseMs) { Live.Update(null); _done = true; return; }
+        if (_busy || now - _idleFrom < PauseMs || Live.Advice is not { Ok: true } advice || Simulator.IsFinished(_spec, _state)) return;
+        // 偶尔故意不照提示，看看失误怎么标
+        var a = _rng.NextDouble() < 0.08 && advice.Options.Length > 1 ? advice.Options[^1].Action : advice.Action;
+        if (Simulator.Check(_spec, _state, a) != ActionError.None) a = advice.Action;
+        _next = Simulator.Step(_spec, _state, a, ref _rng);
+        (_busy, _until) = (true, now + ActionMs);
+    }
+}
