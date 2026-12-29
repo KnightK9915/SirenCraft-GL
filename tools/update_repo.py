@@ -45,6 +45,11 @@ def build_entry(release):
     if (manifest["InternalName"] != "SirenCraft" or manifest["Name"] != "SirenCraft-GL"
             or manifest["AssemblyVersion"] != number or not manifest["DalamudApiLevel"]):
         raise ValueError("Unexpected plugin identity, version or API level")
+    # Allow listing copy edits without replacing a published ZIP.
+    listing = json.loads((INDEX.parent / "plugin/SirenCraft.Plugin/SirenCraft.json").read_bytes())
+    if listing["AssemblyVersion"] == number:
+        for key in ("Punchline", "Description"):
+            manifest[key] = listing[key]
     icon_url = f"https://raw.githubusercontent.com/{REPO}/{tag}/plugin/icon.png"
     with urlopen(icon_url, timeout=30) as response:
         if response.read() != icon:

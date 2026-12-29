@@ -4,7 +4,7 @@
     "Name": "SirenCraft-GL",
     "InternalName": "SirenCraft",
     "AssemblyVersion": "0.1.2.0",
-    "Description": "普通、练级、收藏品和高难配方的实时求解。默认只提示下一步；自动按技能要自己打开，违反游戏条款，有风险。其他插件可以通过 IPC 调用它的求解器。",
+    "Description": "SirenCraft-GL recommends your next action based on the current crafting condition and remaining resources. It supports normal recipes, leveling, collectables, and expert recipes. Use /sirencraft to choose a language and adjust settings. By default, the plugin only suggests actions. Automatic actions violate the game's terms of service and may result in an account ban. Other plugins can access the solver through IPC.",
     "ApplicableVersion": "any",
     "RepoUrl": "https://github.com/KnightK9915/SirenCraft-GL",
     "Tags": [
@@ -18,7 +18,7 @@
     "LoadSync": false,
     "CanUnloadAsync": false,
     "LoadPriority": 0,
-    "Punchline": "实时生产求解：告诉你下一步按什么。",
+    "Punchline": "Get real-time recommendations for your next crafting action.",
     "AcceptsFeedback": true,
     "IsHide": false,
     "IsTestingExclusive": false,
