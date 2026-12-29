@@ -15,7 +15,7 @@ jobs:
     if: github.repository == 'KnightK9915/SirenCraft-GL' && (github.event_name == 'workflow_dispatch' || (!github.event.release.prerelease && startsWith(github.event.release.tag_name, 'gl-v')))
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           ref: gl
       - name: Validate latest public release and generate repo.json
