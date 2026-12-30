@@ -24,6 +24,7 @@ import tempfile
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.dont_write_bytecode = True
 from update import CLI, DATA, GENERATED, ROOT, TRAIN, Stop, build, estimate_odds, reminders, run, save_report, say, selftest, swap  # noqa: E402
 import update as cn  # noqa: E402
 
