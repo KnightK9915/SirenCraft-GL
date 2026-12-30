@@ -9,8 +9,10 @@
 `/xlsettings`의 실험적 기능 탭에서 사용자 지정 플러그인 저장소 항목을 찾으세요. 아래 주소를 붙여 넣고 **+** 를 누른 뒤 활성화 상태를 확인하고 저장하세요.
 
 ```text
-https://raw.githubusercontent.com/KnightK9915/SirenCraft-GL/gl/repo.json
+https://raw.githubusercontent.com/KnightK9915/AetherPlaza/main/repo.json
 ```
+
+기존 SirenCraft-GL 전용 저장소 주소를 삭제하고 위의 AetherPlaza 주소를 사용하세요. 이미 등록했다면 다시 추가할 필요가 없습니다.
 
 `/xlplugins`에서 **SirenCraft-GL** 을 검색해 설치하세요. 이후 설치된 플러그인 목록에서 업데이트를 확인할 수 있습니다.
 

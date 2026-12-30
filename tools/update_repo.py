@@ -1,16 +1,17 @@
-"""Build the public Dalamud index from GitHub's latest stable GL release."""
+"""Validate the latest stable GL release and print one entry for manual merging into AetherPlaza."""
 import hashlib
 import io
 import json
 import re
 import subprocess
+import sys
 from datetime import datetime
 from pathlib import Path
 from urllib.request import urlopen
 from zipfile import ZipFile
 
 REPO = "KnightK9915/SirenCraft-GL"
-INDEX = Path(__file__).resolve().parents[1] / "repo.json"
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def version(value):
@@ -46,10 +47,7 @@ def build_entry(release):
             or manifest["AssemblyVersion"] != number or not manifest["DalamudApiLevel"]):
         raise ValueError("Unexpected plugin identity, version or API level")
     # Allow listing copy edits without replacing a published ZIP.
-    listing = json.loads((INDEX.parent / "plugin/SirenCraft.Plugin/SirenCraft.json").read_bytes())
-    # Keep the published copy when the development branch moves ahead of the release.
-    if listing["AssemblyVersion"] != number and INDEX.exists():
-        listing, = json.loads(INDEX.read_bytes())
+    listing = json.loads((ROOT / "plugin/SirenCraft.Plugin/SirenCraft.json").read_bytes())
     if listing["AssemblyVersion"] == number:
         for key in ("Punchline", "Description"):
             manifest[key] = listing[key]
@@ -72,13 +70,15 @@ def build_entry(release):
 def main():
     release = json.loads(subprocess.check_output(["gh", "api", f"repos/{REPO}/releases/latest"]))
     entry = build_entry(release)
-    if INDEX.exists():
-        previous, = json.loads(INDEX.read_bytes())
-        if version(entry["AssemblyVersion"]) < version(previous["AssemblyVersion"]):
+    index_url = "https://raw.githubusercontent.com/KnightK9915/AetherPlaza/main/repo.json"
+    with urlopen(index_url, timeout=30) as response:
+        current = json.load(response)
+    for previous in current:
+        if (previous["InternalName"] == entry["InternalName"]
+                and version(entry["AssemblyVersion"]) < version(previous["AssemblyVersion"])):
             raise ValueError("Refusing to downgrade the stable index")
-    INDEX.write_text(json.dumps([entry], ensure_ascii=False, indent=2) + "\n",
-                     encoding="utf-8", newline="\n")
-    print("Verified", entry["Name"], entry["AssemblyVersion"], entry["DownloadLinkInstall"])
+    sys.stdout.reconfigure(encoding="utf-8")
+    print(json.dumps(entry, ensure_ascii=False, indent=2))
 
 
 if __name__ == "__main__":

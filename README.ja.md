@@ -9,8 +9,10 @@
 `/xlsettings` の「実験的機能」タブでカスタムプラグインリポジトリに次の URL を貼り付けます。**+** を押し、有効になっていることを確認して保存します。
 
 ```text
-https://raw.githubusercontent.com/KnightK9915/SirenCraft-GL/gl/repo.json
+https://raw.githubusercontent.com/KnightK9915/AetherPlaza/main/repo.json
 ```
+
+旧 SirenCraft-GL 専用リポジトリの URL を削除し、上記の AetherPlaza に切り替えてください。すでに登録している場合は再登録不要です。
 
 `/xlplugins` で **SirenCraft-GL** を検索してインストールします。以降はインストール済みプラグインの一覧から更新できます。
 

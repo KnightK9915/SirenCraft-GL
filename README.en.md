@@ -9,8 +9,10 @@ The international client fork of [SirenCraft](https://github.com/extrant/SirenCr
 Open `/xlsettings` and find **Custom Plugin Repositories** under **Experimental**. Paste this URL, click **+**, make sure the entry is enabled and save.
 
 ```text
-https://raw.githubusercontent.com/KnightK9915/SirenCraft-GL/gl/repo.json
+https://raw.githubusercontent.com/KnightK9915/AetherPlaza/main/repo.json
 ```
+
+If you used the standalone SirenCraft-GL repository, remove its old URL and use AetherPlaza above. Add it only once.
 
 Open `/xlplugins`, search for **SirenCraft-GL** and install it. Check **Installed Plugins** for future updates.
 

@@ -9,8 +9,10 @@
 輸入 `/xlsettings`，在「實驗性」分頁找到第三方外掛程式儲存庫。貼上下方網址，按 **+**，確認已啟用並儲存。
 
 ```text
-https://raw.githubusercontent.com/KnightK9915/SirenCraft-GL/gl/repo.json
+https://raw.githubusercontent.com/KnightK9915/AetherPlaza/main/repo.json
 ```
+
+已使用舊版獨立庫的使用者請移除舊網址，改用上方的 AetherPlaza 網址。已加入 AetherPlaza 的使用者無需重複加入。
 
 輸入 `/xlplugins`，搜尋 **SirenCraft-GL** 並安裝。日後可在已安裝的外掛程式中檢查更新。
 

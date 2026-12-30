@@ -9,8 +9,10 @@
 输入 `/xlsettings`，在「实验性」选项卡找到第三方插件仓库。粘贴下方地址，点击 **+**，确认启用并保存。
 
 ```text
-https://raw.githubusercontent.com/KnightK9915/SirenCraft-GL/gl/repo.json
+https://raw.githubusercontent.com/KnightK9915/AetherPlaza/main/repo.json
 ```
+
+已使用旧版独立库的用户请移除旧地址，改用上方的 AetherPlaza 地址。已添加 AetherPlaza 的用户无需重复添加。
 
 输入 `/xlplugins`，搜索 **SirenCraft-GL** 并安装。以后在「已安装插件」中检查更新。
 
