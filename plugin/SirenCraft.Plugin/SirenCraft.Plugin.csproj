@@ -1,4 +1,6 @@
-<Project Sdk="Dalamud.CN.NET.Sdk/15.0.0">
+<Project>
+  <Import Project="Sdk.props" Sdk="Dalamud.CN.NET.Sdk" Version="15.0.0" Condition="'$(SirenCraftRegion)' != 'GL'" />
+  <Import Project="Sdk.props" Sdk="Dalamud.NET.Sdk" Version="15.0.0" Condition="'$(SirenCraftRegion)' == 'GL'" />
   <PropertyGroup>
     <TargetFramework>net10.0-windows</TargetFramework>
     <Platforms>x64</Platforms>
@@ -18,4 +20,6 @@
     <Content Include="..\icon.png" Link="images\icon.png" CopyToOutputDirectory="PreserveNewest" />
     <None Include="SirenCraft.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <Import Project="Sdk.targets" Sdk="Dalamud.CN.NET.Sdk" Version="15.0.0" Condition="'$(SirenCraftRegion)' != 'GL'" />
+  <Import Project="Sdk.targets" Sdk="Dalamud.NET.Sdk" Version="15.0.0" Condition="'$(SirenCraftRegion)' == 'GL'" />
 </Project>
