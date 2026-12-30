@@ -77,6 +77,8 @@ python -X utf8 -I tools/update_gl.py --keep-net   # 更新 data/ 并重新编译
 
 找不到游戏就加 `--game "游戏安装目录"`。物品和技能按编号沿用已有的中文名。表结构和 `tools/LocalExport/layout.json` 对不上时会停下来，要先核对列的位置。
 
+插件界面有简中、繁中、英语、日语和韩语，默认简中，在设置第一行切换，也可以用 `/sirencraft lang en`（`zh-cn`、`zh-tw`、`ja`、`ko`）。英语和日语的物品、技能名从客户端读，繁中和韩语的来自 [ffxiv-datamining-tc](https://github.com/thewakingsands/ffxiv-datamining-tc) 和 [ffxiv-datamining-ko](https://github.com/Ra-Workspace/ffxiv-datamining-ko)，繁中缺的约 490 条由简中转换。译文在 `plugin/SirenCraft.Plugin/Locale`，改完用 `python -X utf8 -I tools/check_locale.py` 检查。
+
 ## 插件
 
 需要国服 Dalamud（API 15）。打开 Dalamud 设置 → 实验性 → 自定义插件仓库，加上这条链接并保存，就能在插件列表里搜到 SirenCraft：
@@ -145,7 +147,7 @@ python desktop/pack.py release
 
 - 90 级以上普通配方出高品质的概率，有人说 12%，有人说 25%，我们还没攒够数据，求解时先按 18% 算。
 - 必须有制作设施状态才能做的配方还不支持。
-- 国际服是这个分支才有的，没有发布包，也还没在国际服里实测。界面只有中文，新物品没有中文名时显示英文。
+- 国际服是这个分支才有的，没有发布包，也还没在国际服里实测。词表里没有的新物品会显示英文名。
 
 ## 不进游戏也能玩
 
