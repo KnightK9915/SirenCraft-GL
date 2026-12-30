@@ -58,6 +58,7 @@ def build_entry(release):
     published = datetime.fromisoformat(release["published_at"].replace("Z", "+00:00"))
     return {
         **manifest,
+        "RepoUrl": listing["RepoUrl"],
         "IsHide": False,
         "IsTestingExclusive": False,
         "IconUrl": icon_url,
