@@ -58,6 +58,25 @@
 
 求解器是纯 C#，没有第三方依赖，不联网。
 
+## 国际服
+
+这是国际服分支，插件用国际服的 SDK 编译。国服请用 [main](https://github.com/extrant/SirenCraft/tree/main)，下面写的安装方法和单机版也都是国服的。
+
+要装 .NET 10，并用 XIVLauncher 启动过一次国际服的 Dalamud。开发库放在别处的话，把 `DALAMUD_HOME` 指过去；只在当前终端里设，国服的 SDK 也认这个变量。
+
+```powershell
+dotnet build plugin/SirenCraft.Plugin -c Release
+```
+
+仓库里的 `data/` 现在还是国服 2026.11.25 的。国际服版本不一样，用之前先从本机客户端导一次，以后游戏更新也这样做，只读游戏文件：
+
+```powershell
+python -X utf8 -I tools/update_gl.py --check      # 只看有哪些变化
+python -X utf8 -I tools/update_gl.py --keep-net   # 更新 data/ 并重新编译，不补练
+```
+
+找不到游戏就加 `--game "游戏安装目录"`。物品和技能按编号沿用已有的中文名。表结构和 `tools/LocalExport/layout.json` 对不上时会停下来，要先核对列的位置。
+
 ## 插件
 
 需要国服 Dalamud（API 15）。打开 Dalamud 设置 → 实验性 → 自定义插件仓库，加上这条链接并保存，就能在插件列表里搜到 SirenCraft：
@@ -126,7 +145,7 @@ python desktop/pack.py release
 
 - 90 级以上普通配方出高品质的概率，有人说 12%，有人说 25%，我们还没攒够数据，求解时先按 18% 算。
 - 必须有制作设施状态才能做的配方还不支持。
-- 只有国服数据。国际服要改插件的 SDK，数据也要重新导。
+- 国际服是这个分支才有的，没有发布包，也还没在国际服里实测。界面只有中文，新物品没有中文名时显示英文。
 
 ## 不进游戏也能玩
 
@@ -155,13 +174,3 @@ python -X utf8 -I tools/chart/charts.py --bench <评测集目录>
 [icexiv-craft](https://github.com/icexiv/icexiv-craft) 是我们一路追着打的对手，评测集也是它的作者做的。[Artisan](https://github.com/PunishXIV/Artisan)、[Craftimizer](https://github.com/WorkingRobot/Craftimizer)、[raphael-rs](https://github.com/KonaeAkira/raphael-rs) 和 [Teamcraft](https://github.com/ffxiv-teamcraft/simulator) 帮我们核对了规则，数据来自 [ffxiv-datamining-cn](https://github.com/thewakingsands/ffxiv-datamining-cn)。具体用了什么见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
 代码用 MIT 许可。游戏数据和名称归 SQUARE ENIX 所有，本项目和它没有关系。
-
-## 国际服本地导出（可选）
-
-默认仍使用国服 SDK 和原有的 `tools/update.py`。国际服需要 .NET 10、国际服 Dalamud 开发环境和已安装的游戏。
-
-- `python -X utf8 -I tools/update_gl.py --check` 只比较数据。默认从 XIVLauncher 读取目录，也可以追加 `--game "游戏安装目录"`。
-- `python -X utf8 -I tools/update_gl.py --dry-run --keep-net` 用导出数据运行自检。去掉 `--dry-run` 会更新仓库里的数据并构建，请在独立检出目录操作。
-- `dotnet build plugin/SirenCraft.Plugin -c Release -p:SirenCraftRegion=GL` 只构建插件。
-
-本地读取英文客户端表，按 ID 保留已有中文名称。表结构与 `tools/LocalExport/layout.json` 不符时停止，需要核对列映射。

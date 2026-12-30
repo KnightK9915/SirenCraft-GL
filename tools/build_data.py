@@ -1,10 +1,9 @@
-"""把本地国际服客户端或上游 CSV 转成模拟器用的数据表。
-
-国际服入口: python -B -X utf8 -I tools/update.py --keep-net
+"""把国服解包 CSV 或本机国际服客户端转成模拟器用的数据表。
 
 用法: python -I tools/build_data.py <CSV 目录> [输出目录]
+      python -I tools/build_data.py --local <输出目录> <游戏的 game 目录>
 CSV 来源: https://github.com/thewakingsands/ffxiv-datamining-cn （目录里的 SHA 文件记录提交号和游戏版本，用空白隔开）。
-CSV 参数仅供上游兼容，国际服更新不下载 CSV。
+平时不用直接运行：国服由 tools/update.py 下载并调用，国际服由 tools/update_gl.py 调用。
 没有列名的列，含义由 raphael-rs 的同名数据逐行比对得出。
 """
 import collections
@@ -43,7 +42,7 @@ def write(name, header, rows):
     if LOCAL:
         rows = [list(row) for row in rows]
         local_data.localize(name, header, rows)
-    with open(os.path.join(OUT, name), "w", encoding="utf-8", newline=None if LOCAL else "\n") as f:
+    with open(os.path.join(OUT, name), "w", encoding="utf-8", newline="\n") as f:
         f.write("\t".join(header) + "\n")
         for r in rows:
             cells = [str(int(c)) if isinstance(c, bool) else str(c) for c in r]
@@ -279,4 +278,4 @@ else:
     origin = {"source": "thewakingsands/ffxiv-datamining-cn", "commit": sha}
 json.dump({**origin, "game_version": version,
            "recipes": stat["全部"], "expert": stat["高难"], "specialist": stat["限定专家"]},
-          open(os.path.join(OUT, "version.json"), "w", newline="\n"), indent=2)
+          open(os.path.join(OUT, "version.json"), "w"), indent=2)
