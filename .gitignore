@@ -4,3 +4,5 @@ obj/
 .vs/
 backup/
 .update/
+release/
+__pycache__/

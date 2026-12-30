@@ -30,8 +30,10 @@ https://raw.githubusercontent.com/KnightK9915/SirenCraft-GL/gl/repo.json
 
 .NET 10 SDK, Python 3.10 이상, 글로벌 버전 Dalamud API 15를 설치하고 저장소 루트에서 PowerShell로 실행하세요.
 
+포함된 데이터는 같은 버전의 글로벌 클라이언트에서 추출한 데이터와 일치하므로 바로 사용할 수 있습니다. 개발 라이브러리가 기본 위치에 없다면 현재 터미널에서 `DALAMUD_HOME`을 `Lumina.dll`이 있는 폴더로 설정하세요.
+
 ```powershell
-python -B -X utf8 -I tools/update.py --keep-net
+python -B -X utf8 -I tools/update_gl.py --keep-net
 ```
 
 XIVLauncher 설정에서 게임 경로를 읽습니다. `--game "D:\Games\FFXIV"` 옵션으로 설치 폴더나 game 폴더를 지정할 수 있습니다. `--check`는 추출과 비교만 수행하며 `--dry-run --keep-net`은 자체 테스트도 실행합니다. 일반 업데이트는 테스트를 통과한 뒤 데이터를 교체하고 플러그인을 빌드합니다. 이전 데이터는 `backup`에 보관합니다.
@@ -160,7 +162,7 @@ python -X utf8 -I tools/bench/run.py --bench <benchmark-dir> --runner <bench-run
 python -X utf8 -I tools/chart/charts.py --bench <benchmark-dir>
 ```
 
-`tools/train`은 CPU만 사용해 모델을 학습합니다. 게임 업데이트 후 `tools/update.py`를 실행하면 로컬 데이터를 추출하고 필요에 따라 추가 학습합니다. 새 모델과 기존 모델을 비교해 성능이 떨어지지 않을 때만 교체합니다.
+`tools/train`은 CPU만 사용해 모델을 학습합니다. 게임 업데이트 후 `tools/update_gl.py`를 실행하면 로컬 데이터를 추출하고 필요에 따라 추가 학습합니다. 새 모델과 기존 모델을 비교해 성능이 떨어지지 않을 때만 교체합니다.
 
 ## 감사의 말
 

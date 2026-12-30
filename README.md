@@ -30,8 +30,10 @@ https://raw.githubusercontent.com/KnightK9915/SirenCraft-GL/gl/repo.json
 
 安装 .NET 10 SDK、Python 3.10+ 与国际服 Dalamud API 15。使用 PowerShell 在项目根目录运行以下命令。
 
+内置数据与同版本国际服客户端导出结果一致，可直接使用。若开发库不在默认目录，请在当前终端将 `DALAMUD_HOME` 设为包含 `Lumina.dll` 的目录。
+
 ```powershell
-python -B -X utf8 -I tools/update.py --keep-net
+python -B -X utf8 -I tools/update_gl.py --keep-net
 ```
 
 脚本从 XIVLauncher 配置读取游戏目录。也可以追加 `--game "D:\Games\FFXIV"`，指向含 game 的安装目录或 game 目录本身。`--check` 仅导出并比较差异，`--dry-run --keep-net` 还会运行自检。正常更新通过自检后才替换数据并构建插件，旧数据保存在 backup 目录。
@@ -160,7 +162,7 @@ python -X utf8 -I tools/bench/run.py --bench <评测集目录> --runner <bench-r
 python -X utf8 -I tools/chart/charts.py --bench <评测集目录>
 ```
 
-想换成自己的网，`tools/train` 是训练程序，只用 CPU。游戏更新以后跑 `tools/update.py`，它会从本地游戏导出数据、补练，再让新旧两张网对打，没退步才换。
+想换成自己的网，`tools/train` 是训练程序，只用 CPU。游戏更新以后跑 `tools/update_gl.py`，它会从本地游戏导出数据、补练，再让新旧两张网对打，没退步才换。
 
 ## 感谢
 

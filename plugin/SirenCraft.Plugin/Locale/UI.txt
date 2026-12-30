@@ -93,7 +93,7 @@ Stats|{0} 层　{1:N0} 局面　{2:0.0} 毫秒　预判命中 {3} 步|{0} 層　
 Predict|预判下一状态|預測下一狀態|Predicting conditions|次の状態を予測中|다음 상태 예측
 配方数据和游戏对不上|配方数据和游戏不符|配方資料與遊戲不符|Recipe data mismatch|レシピデータが一致しません|제작법 데이터 불일치
 配方数据和游戏对不上，建议仅供参考|配方数据和游戏不符，建议仅供参考|配方資料與遊戲不符，建議僅供參考|Recipe data mismatch. Suggestions may be inaccurate.|レシピデータに差異があります。提案は参考程度にしてください。|제작법 데이터가 일치하지 않아 추천이 부정확할 수 있습니다.
-中途接手，专家技能和工匠的绝技当作已用过|中途接手，专家技能和工匠的绝技视为已使用|中途接手，專家技能和工匠的絕技視為已使用|Joined mid-craft. Specialist actions and Trained Perfection are assumed spent.|製作途中のため、マイスター専用アクションと匠の絶技は使用済みとみなします。|제작 도중 시작해 전문장인 기술과 장인의 초절 기술은 사용한 것으로 간주합니다.
+中途接手，看不到用没用过的技能当作已用过|中途接手，看不到用没用过的技能当作已用过|中途接手，無法確認是否用過的技能視為已使用|Joined mid-craft. Actions that may already have been used are treated as spent.|製作途中のため、使用済みか確認できないアクションは使用済みとみなします。|제작 도중 시작해 사용 여부를 확인할 수 없는 기술은 사용한 것으로 간주합니다.
 有一步没认出来|有一步未识别|有一步未辨識|Unrecognized step|手順を判定できません|단계 인식 실패
 没有可用的技能|没有可用的技能|沒有可用的技能|No available actions|使用可能なアクションがありません|사용할 수 있는 기술이 없습니다
 需要制作设施状态的配方还没有模拟|暂不支持需要制作设施的配方|暫不支援需要製作設施的配方|Recipes requiring a crafting facility are unsupported.|製作設備が必要なレシピには未対応です。|제작 시설이 필요한 제작법은 지원하지 않습니다.

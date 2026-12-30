@@ -28,6 +28,13 @@ for source in PLUGIN.glob("*.cs"):
     keys = set(re.findall(r'L\.[TF]\("([^"]+)"', source.read_text(encoding="utf-8")))
     assert not keys - ui.keys(), (source, keys - ui.keys())
 
+# L.Message uses plain solver notices as keys. Formatted messages use separate templates.
+for name in ("LiveCraft.cs", "AutoPilot.cs"):
+    source = ROOT / "src/SirenCraft.Solver" / name
+    keys = set(re.findall(r'\b(?:Notice|Stopped)\s*(?:\?\?)?=\s*"([^"]+)"', source.read_text(encoding="utf-8")))
+    assert keys, f"No literal messages found in {source}"
+    assert not keys - ui.keys(), (source, keys - ui.keys())
+
 regional = {}
 for table, ident, tc, ko in rows(LOCALE / "Regional.tsv", "\t"):
     key = table, int(ident)

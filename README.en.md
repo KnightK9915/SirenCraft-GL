@@ -30,8 +30,10 @@ Run `/sirencraft` and choose a language in the first row of settings. The change
 
 Install the .NET 10 SDK, Python 3.10+ and Dalamud API 15 for the international client. Run this in PowerShell from the repository root.
 
+The bundled data matches the international client of the same version and is ready to use. For a custom Dalamud installation, set `DALAMUD_HOME` in this shell to the directory containing `Lumina.dll`.
+
 ```powershell
-python -B -X utf8 -I tools/update.py --keep-net
+python -B -X utf8 -I tools/update_gl.py --keep-net
 ```
 
 The script reads the game path from XIVLauncher. Append `--game "D:\Games\FFXIV"` to specify the installation directory or its game folder. `--check` exports and compares data only. `--dry-run --keep-net` also runs self-tests. A normal update replaces data and builds the plugin only after tests pass, keeping the previous data in `backup`.
@@ -160,7 +162,7 @@ python -X utf8 -I tools/bench/run.py --bench <benchmark-dir> --runner <bench-run
 python -X utf8 -I tools/chart/charts.py --bench <benchmark-dir>
 ```
 
-Use `tools/train` to train a model on CPU. After a game update, `tools/update.py` exports local data, retrains when needed and compares the models head to head. It replaces the previous model only if performance holds up.
+Use `tools/train` to train a model on CPU. After a game update, `tools/update_gl.py` exports local data, retrains when needed and compares the models head to head. It replaces the previous model only if performance holds up.
 
 ## Acknowledgments
 
