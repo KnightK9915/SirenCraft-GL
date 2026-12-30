@@ -159,14 +159,27 @@ public sealed class SettingsWindow : Window
     private readonly ReviewWindow _review;
     private readonly RecordsWindow _records;
     public override void OnClose() => _records.Cancel();
-    public override void PreDraw() => WindowName = $"SirenCraft {L.T("Settings")}###SirenCraftSettings";
+    public override void PreDraw()
+    {
+        WindowName = $"SirenCraft {L.T("Settings")}###SirenCraftSettings";
+        var screen = ImGui.GetMainViewport().WorkSize / Journal.S;
+        SizeConstraints = new()
+        {
+            MinimumSize = new(520, 240),
+            MaximumSize = new(Math.Max(520, Math.Min(900, screen.X)), Math.Max(240, screen.Y))
+        };
+    }
 
-    public SettingsWindow(Settings settings, Recorder recorder, AutoPilot auto, ReviewWindow review, RecordsWindow records, Action save) : base("SirenCraft 设置###SirenCraftSettings", ImGuiWindowFlags.AlwaysAutoResize) => (_settings, _recorder, _auto, _review, _records, _save) = (settings, recorder, auto, review, records, save);
+    public SettingsWindow(Settings settings, Recorder recorder, AutoPilot auto, ReviewWindow review, RecordsWindow records, Action save) : base("SirenCraft 设置###SirenCraftSettings")
+    {
+        (_settings, _recorder, _auto, _review, _records, _save) = (settings, recorder, auto, review, records, save);
+        (Size, SizeCondition) = (new(605, 690), ImGuiCond.FirstUseEver);
+    }
 
     public override void Draw()
     {
         Journal.Page();
-        var width = (L.Language is 2 or 3 ? 545 : 465) * Journal.S;
+        var width = ImGui.GetContentRegionAvail().X;
         ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + width);
         var language = L.Language;
         if (Choice(L.T("Language"), "language", ref language, L.Languages, width))
@@ -191,6 +204,7 @@ public sealed class SettingsWindow : Window
         if (Choice(L.T("Goal"), "goal", ref goal, goals, width)) { _settings.Goal = (Aim)goal; _save(); }
         var use = (int)_settings.Specialist;
         if (Choice(L.T("Specialist"), "specialist", ref use, uses, width)) { _settings.Specialist = (SpecialistUse)use; _save(); }
+        TuningPanel.Draw(_settings, _save);
         ImGui.TextDisabled(L.T("NextCraft"));
         Journal.Section(L.T("Display"), width);
         Check(L.T("Show"), _settings.ShowHint, v => _settings.ShowHint = v);

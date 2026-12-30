@@ -17,7 +17,7 @@ static class SelfTest
     /// <param name="only">只跑这一组，不填就全跑</param>
     public static int Run(GameData data, string? only = null)
     {
-        foreach (var (name, test) in new (string, Action)[] { ("Tables", () => Tables(data)), ("Presets", () => Presets(data)), ("Rules", () => Rules()), ("AllRecipes", () => AllRecipes(data)), ("Fuzz", () => Fuzz(data)), ("Tracker", () => Tracker(data)), ("Service", () => Service(data)), ("Live", () => Live(data)), ("Mission", () => Mission(data)), ("Sharing", () => Sharing(data)), ("Hurried", () => Hurried(data)), ("Auto", () => Auto(data)), ("Records", () => Records(data)) })
+        foreach (var (name, test) in new (string, Action)[] { ("Tables", () => Tables(data)), ("Presets", () => Presets(data)), ("Rules", () => Rules()), ("AllRecipes", () => AllRecipes(data)), ("Facility", () => Facility(data)), ("StatNeeds", () => StatNeeds(data)), ("Fuzz", () => Fuzz(data)), ("Known", () => Known(data)), ("LastMiracle", () => LastMiracle(data)), ("Tracker", () => Tracker(data)), ("Service", () => Service(data)), ("Live", () => Live(data)), ("Mission", () => Mission(data)), ("Sharing", () => Sharing(data)), ("Hurried", () => Hurried(data)), ("Auto", () => Auto(data)), ("Records", () => Records(data)), ("Materials", () => Materials(data)), ("Tunings", () => Tunings(data)) })
             if (only == null || name.Equals(only, StringComparison.OrdinalIgnoreCase)) test();
         Check("有东西可测", _passed > 0, only == null ? "" : $"没有叫 {only} 的一组");
         Console.WriteLine($"自检：通过 {_passed}，失败 {_failed}");
@@ -28,7 +28,7 @@ static class SelfTest
     private static void Tracker(GameData data)
     {
         var rng = new Rng(20261229);
-        var recipes = data.Recipes.Values.Where(r => r.RequiredStatus == 0).ToArray();
+        var recipes = data.Recipes.Values.ToArray();
         int steps = 0, unknown = 0, hidden = 0, blind = 0, rounded = 0, misread = 0;
         for (var i = 0; i < 4000; i++)
         {
@@ -66,6 +66,51 @@ static class SelfTest
         Check("品质差 1 也认得出", rounded > 0 && misread == 0, $"{misread}/{rounded} 步认不出");
         Check("还原看不到的状态", hidden == 0, $"{hidden}/{steps} 步还原错");
         Console.WriteLine($"按键识别：{steps} 步，认不出 {unknown}，按提示还原错 {hidden}；完全不给提示时隐藏状态有出入 {100.0 * blind / steps:0.00}%");
+    }
+
+    /// <summary>奇迹之材快到时间时用设计变动，又抽到同样的球色：看不出变化，但不能当成又用了一次奇迹之材。</summary>
+    private static void LastMiracle(GameData data)
+    {
+        var who = new SolveRequest { Recipe = 38219, Craftsmanship = 5700, Control = 5600, Cp = 650, Specialist = true };
+        var service = SolveService.Load(data.Directory);
+        var s = service.Prepare(who).Spec;
+        var (live, st, time) = (new LiveCraft(service, background: false), Simulator.Initial(s), 1000L);
+        void See(bool busy, int frames) { for (var i = 0; i < frames; i++) live.Update(new(who, CraftTracker.Visible(st) with { MaterialMiracleMs = st.MaterialMiracleMs }, (s.MaxProgress, s.MaxQuality, s.MaxDurability), busy, 6, true, null, time += 16)); }
+        void Use(CraftAction a) { See(true, 5); st = Simulator.Apply(s, st, a, true, st.Condition); See(false, 60); }
+        See(false, 5);
+        Use(CraftAction.MaterialMiracle);
+        while (st.MaterialMiracleMs > 5000) Use(CraftAction.Observe);
+        Use(CraftAction.CarefulObservation);
+        Check("奇迹之材快结束时的设计变动", st is { MaterialMiracleMs: > 0, MaterialMiracleLeft: 1 } && live.State == st, $"实际 {st} 剩 {st.MaterialMiracleLeft} 次，以为 {live.State} 剩 {live.State.MaterialMiracleLeft} 次");
+    }
+
+    /// <summary>判断“这个人物有没有这个技能”的规则只能有一份说法：说用不了的，模拟器在任何局面都要拒绝。</summary>
+    private static void Known(GameData data)
+    {
+        var rng = new Rng(20261230);
+        var recipes = data.Recipes.Values.ToArray();
+        int steps = 0, wrong = 0;
+        var used = new HashSet<CraftAction>();
+        for (var i = 0; i < 6000; i++)
+        {
+            var r = recipes[rng.Next(recipes.Length)];
+            CraftSpec s;
+            try { s = CraftFactory.Create(data, r, new Crafter { Level = 1 + rng.Next(100), Gear = new(3000 + rng.Next(3000), 3000 + rng.Next(3000), 400 + rng.Next(400)), Specialist = rng.Next(2) == 0, ManipulationUnlocked = rng.Next(3) > 0 }); } catch (NotSupportedException) { continue; }
+            s = s.With(banned: rng.Next(3) == 0 ? 0 : 1UL << (1 + rng.Next(ActionInfo.All.Length)) | 1UL << (1 + rng.Next(ActionInfo.All.Length)), miracles: rng.Next(2), steadyHands: rng.Next(3));
+            var st = Simulator.Initial(s);
+            while (!Simulator.IsFinished(s, st) && st.Step < 40)
+            {
+                var usable = ActionInfo.All.ToArray().Where(a => Simulator.Check(s, st, a.Action) == ActionError.None).Select(a => a.Action).ToArray();
+                steps++;
+                wrong += usable.Count(a => !s.CanUse(a));
+                if (usable.Length == 0) break;
+                var a = usable[rng.Next(usable.Length)];
+                used.Add(a);
+                st = Simulator.Step(s, st, a, ref rng);
+            }
+        }
+        Check("用不了的技能不会放行", steps > 10000 && wrong == 0, $"{wrong} 次，共 {steps} 步");
+        Check("每个技能都测到了", used.Count == ActionInfo.All.Length, string.Join(" ", ActionInfo.All.ToArray().Where(a => !used.Contains(a.Action)).Select(a => a.Name)));
     }
 
     /// <summary>跨插件接口：JSON 进出、连续打完一次制作、出错时给出说明。</summary>
@@ -216,7 +261,7 @@ static class SelfTest
                 foreach (var step in x.Steps)
                 {
                     st = Simulator.Apply(s, st, step.Action, step.Success, step.Next);
-                    same &= (st.Progress, st.Quality, (int)st.Durability, (int)st.CP) == (step.Progress, step.Quality, step.Durability, step.Cp) && step.Chance is > 0 and <= 1;
+                    same &= (st.Progress, st.Quality, (int)st.Durability, (int)st.CP) == (step.Progress, step.Quality, step.Durability, step.Cp) && (step.Chance is > 0 and <= 1 || step.Chance == 0 && outcome != CraftOutcome.Completed); // 救不回来的局，把握就是 0
                 }
                 Check("记录·能重放", same && st.Quality == x.Quality, $"第 {i + 1} 局");
             }
@@ -328,6 +373,10 @@ static class SelfTest
         Equal("任务·两套，第二套半成品", Ahead(1052, 37510, 1050), ((int, int, int)?)(2, 2, 1));
         Equal("任务·两套，第二套成品", Ahead(1052, 37511, 1300), ((int, int, int)?)(2, 2, 0));
         Equal("任务·件数不固定", Ahead(1395, 38198, 0), ((int, int, int)?)null);
+        // 限时计分的只有三个超难任务，每个职业一份；有件数或分数线的限时任务、不限时的都不算
+        var timed = data.Recipes.Values.Where(r => r.TimedScore).ToArray();
+        Check("限时计分任务", timed.Length == 24 && timed.GroupBy(r => r.Job).All(g => g.Count() == 3) && new[] { 38198, 38199, 38200 }.All(id => data.Recipes[id].TimedScore), $"{timed.Length} 个");
+        Check("限时计分任务·别的不算", new[] { 36193, 36992, 37707, 37741 }.All(id => !data.Recipes[id].TimedScore));
         foreach (var m in data.Missions.Values)
             foreach (var (recipe, _) in m.Crafts)
                 foreach (var score in new[] { 0, 80, 700, 1000, 5000 })
@@ -358,6 +407,56 @@ static class SelfTest
                 }
                 Check($"任务得分 {score}{(extra ? "，多用了" : "")}，全程认得出", live.Unexplained == 0 && Simulator.IsFinished(s, st), $"认不出 {live.Unexplained}");
             }
+    }
+
+    /// <summary>用户能调的参数：没调过的和默认一样，调了只影响该影响的，离谱的值要收回来。</summary>
+    private static void Tunings(GameData data)
+    {
+        foreach (var k in Knob.All)
+        {
+            Check($"参数 {k.Name} 的档位", k.Presets.Count(p => p.Value == k.Default) == 1 && k.Presets.All(p => p.Value >= k.Min && p.Value <= k.Max && p.Note.Length > 0) && k.PresetOf(null)?.Value == k.Default);
+            foreach (var p in k.Presets) Check($"参数 {k.Name}·{p.Name}", k.PresetOf(k.Set(new(), p.Value)) == p && Math.Abs(k.Of(k.Set(new(), p.Value)) - p.Value) < 1e-4);
+            Check($"参数 {k.Name} 调回默认就等于没调", k.Set(k.Set(new(), k.Presets[^1].Value), k.Default).IsDefault());
+            Check($"参数 {k.Name} 超出范围", k.Of(k.Set(new(), 1e9f)) == k.Max && k.Of(k.Set(new(), -5)) == k.Min && k.Of(k.Set(new(), float.NaN)) == k.Default);
+        }
+        Equal("参数·手改配置改坏了", (Knob.Pace.Of(new() { Pace = 99 }), Knob.Depth.Of(new() { Depth = 0 }), Knob.SafeBelow.Of(new() { SafeBelow = float.NaN })), (1f, 2f, 40f));
+        var odd = new Tuning { Pace = 0.3f, SafeBelow = 15 };
+        Equal("参数存取", System.Text.Json.JsonSerializer.Deserialize<Tuning>(System.Text.Json.JsonSerializer.Serialize(odd)), odd);
+
+        var service = SolveService.Load(data.Directory);
+        SolveRequest Who(int id, Tuning? t) => new() { Recipe = id, Craftsmanship = 5500, Control = 5300, Cp = 640, Tuning = t };
+        double Steps(int id, Tuning? t, Tuning? other, out int differ)
+        {
+            var (_, s, mine) = service.Prepare(Who(id, t));
+            var theirs = service.Prepare(Who(id, other)).Advisor;
+            (differ, var steps) = (0, 0);
+            for (var i = 0; i < 25; i++)
+            {
+                var (st, rng) = (Simulator.Initial(s), new Rng((ulong)i + 7));
+                while (!Simulator.IsFinished(s, st) && st.Step < 100)
+                {
+                    var a = mine.Decide(st);
+                    if (theirs.Decide(st) != a) differ++;
+                    st = Simulator.Step(s, st, a, ref rng);
+                    steps++;
+                }
+            }
+            return steps / 25.0;
+        }
+        const int hard = 38253, timed = 38198, plain = 38282;
+        foreach (var id in new[] { hard, timed, plain })
+        {
+            Steps(id, new(), null, out var same);
+            Equal($"参数·空的和不给一样 {id}", same, 0);
+        }
+        Steps(hard, new() { TimedPace = 1.2f }, null, out var untouched);
+        Equal("参数·限时任务节奏不影响别的配方", untouched, 0);
+        Steps(timed, new() { Pace = 1, SafeBelow = 5 }, null, out untouched);
+        Equal("参数·节奏和求稳时机不影响限时任务", untouched, 0);
+        Check("参数·节奏越快步数越少", Steps(hard, new() { Pace = 0.3f }, null, out _) + 2 < Steps(hard, new() { Pace = 0 }, null, out _));
+        Check("参数·限时任务越赶步数越少", Steps(timed, new() { TimedPace = 1.2f }, null, out var hurry) < Steps(timed, new() { TimedPace = 0 }, null, out _) && hurry > 0);
+        Equal("参数·搜索层数", (service.Prepare(Who(hard, new() { Depth = 3 })).Advisor.Depth, service.Prepare(Who(hard, null)).Advisor.Depth), (3, 2));
+        Check("参数·别的插件也能传", service.Solve("{\"recipe\":38253,\"craftsmanship\":5500,\"control\":5300,\"cp\":640,\"tuning\":{\"pace\":0.3,\"depth\":3}}").Contains("\"ok\":true"));
     }
 
     /// <summary>
@@ -608,6 +707,49 @@ static class SelfTest
         Equal("掌握救不了耐久归零", Simulator.Outcome(s, Simulator.Apply(s, st, CraftAction.BasicTouch, true, Condition.Normal)), CraftOutcome.Broken);
     }
 
+    /// <summary>最少放几个 HQ 素材：和逐个枚举的结果一样，少放一个就不够。</summary>
+    private static void Materials(GameData data)
+    {
+        var rng = new Rng(20261230);
+        int seen = 0, short_ = 0, wrong = 0, loose = 0, none = 0;
+        foreach (var r in data.Recipes.Values)
+        {
+            var g = r.Ingredients;
+            var max = (int)((long)data.LevelRow(r, 100).Quality * r.QualityFactor / 100);
+            var full = CraftFactory.InitialQuality(r, max, [.. g.Select(x => x.Amount)]);
+            if (full == 0) { if (CraftFactory.FewestHq(r, max, 1) != null) none++; continue; }
+            if (CraftFactory.FewestHq(r, max, full + 1) != null) none++;
+            long combos = 1;
+            foreach (var x in g) if (x.CanBeHq) combos *= x.Amount + 1;
+            foreach (var need in new[] { 1, full, 1 + (int)(rng.NextDouble() * full), 1 + (int)(rng.NextDouble() * full) })
+            {
+                seen++;
+                if (CraftFactory.FewestHq(r, max, need) is not { } plan || CraftFactory.InitialQuality(r, max, plan) < need) { short_++; continue; }
+                for (var i = 0; i < g.Length; i++)
+                {
+                    if (plan[i] == 0) continue;
+                    var less = (int[])plan.Clone(); less[i]--;
+                    if (CraftFactory.InitialQuality(r, max, less) >= need) { loose++; break; }
+                }
+                if (combos > 20000) continue;
+                // 逐个枚举：个数最少，个数相同时初期品质最低
+                var best = (Count: int.MaxValue, Quality: int.MaxValue);
+                var now = new int[g.Length];
+                for (long k = 0; k < combos; k++)
+                {
+                    var q = CraftFactory.InitialQuality(r, max, now);
+                    if (q >= need && (now.Sum(), q).CompareTo(best) < 0) best = (now.Sum(), q);
+                    for (var i = 0; i < g.Length; i++) { if (!g[i].CanBeHq) continue; if (++now[i] <= g[i].Amount) break; now[i] = 0; }
+                }
+                if (best != (plan.Sum(), CraftFactory.InitialQuality(r, max, plan))) wrong++;
+            }
+        }
+        Check($"最少 HQ 素材 {seen} 组都够用", short_ == 0, $"不够 {short_}");
+        Check("最少 HQ 素材：少放一个就不够", loose == 0, $"还能少放 {loose}");
+        Check("最少 HQ 素材：和逐个枚举一致", wrong == 0, $"不一致 {wrong}");
+        Check("最少 HQ 素材：凑不够时不给", none == 0, $"给了 {none}");
+    }
+
     /// <summary>每个配方在几种等级、每套配装下都能建立，数值合理。</summary>
     private static void AllRecipes(GameData data)
     {
@@ -623,6 +765,55 @@ static class SelfTest
                 if (!ok && bad++ < 5) Console.WriteLine($"  异常配方 {r.Id} {r.Name} 难度{s.MaxProgress} 品质{s.MaxQuality} 耐久{s.MaxDurability} 最低{s.MinimumQuality} 档位{s.Tiers} 初期{s.InitialQuality}");
             }
         Check($"全部配方 × 配装 {seen} 组可建立", bad == 0, $"异常 {bad}");
+    }
+
+    /// <summary>要制作设施的配方：等级够的人和普通配方一样；等级不够的，配方降到自己的等级。</summary>
+    private static void Facility(GameData data)
+    {
+        var all = data.Recipes.Values.Where(r => r.RequiredStatus != 0).ToArray();
+        var service = new SolveService(data, new Planner(ValueNet.Load(Path.Combine(data.Directory, "solver", "expert.net"))));
+        Check("要制作设施的配方都能求解", all.Length > 0 && all.All(r => service.CanSolve(r.Id) && service.Solve(new SolveRequest { Recipe = r.Id, Level = 50, Craftsmanship = 300, Control = 280, Cp = 300 }).Ok));
+        Check("等级够时配方不变", all.All(r => data.LevelRow(r, 100) == data.RecipeLevels[r.RecipeLevel] && data.LevelRow(r, r.RecipeLevel) == data.RecipeLevels[r.RecipeLevel]));
+        Check("等级不够时降到自己的等级", all.All(r => Enumerable.Range(1, r.RecipeLevel).All(n => data.LevelRow(r, n).Level == n)));
+        Check("别的配方不降级", data.Recipes.Values.Where(r => r.RequiredStatus == 0 && r.MaxAdjustLevel == 0).All(r => data.LevelRow(r, 1) == data.RecipeLevels[r.RecipeLevel]));
+    }
+
+    /// <summary>反推属性：给出的够用，开不了工的不算，换上的食药确实更好。</summary>
+    private static void StatNeeds(GameData data)
+    {
+        var planner = new Planner(ValueNet.Load(Path.Combine(data.Directory, "solver", "expert.net")));
+        var r = data.Recipes[36988];
+        var low = new Stats(5100, 4700, 620);
+        StatTrial? Build(Stats s, int least)
+        {
+            if (s.Craftsmanship < least) return null;
+            var made = CraftFactory.Create(data, r, Crafter.FromTotal(s, 100, false));
+            CraftSpec With(double good) => made.With(SolveService.WithGoodChance(made.ConditionOdds, good));
+            var spec = With(SolveService.UsualGoodChance);
+            var goal = spec.Goal(r);
+            return new(spec, With(SolveService.RealGoodChance), new Advisor(planner, r, spec, goal), new Advisor(planner, r, spec, goal, depth: 1), Simulator.Initial(spec), goal);
+        }
+        var news = new List<StatNews>();
+        var finder = new StatFinder(s => Build(s, 0), 0.95, news.Add);
+        var now = finder.Measure(low);
+        Check("现在的属性不够稳", now.Rate < 0.95, $"{now.Rate:P1}");
+        var need = finder.Find(StatKind.All, low);
+        Check("三项一起加能找到够用的", need.Enough && need.Rate >= 0.95 && need.To.Control > low.Control && need.To.CP > low.CP, $"{need}");
+        // 换一批球色也要够：各局的球色如果串在一起，这里会差很多
+        int ok = 0; const int games = 400;
+        var t = Build(need.To, 0)!;
+        for (var i = 0; i < games; i++)
+        {
+            var rng = new Rng((ulong)i * 7 + 99991);
+            var st = t.Start;
+            while (!Simulator.IsFinished(t.Real, st) && t.Advisor.Decide(st) is var a && a != CraftAction.None) st = Simulator.Step(t.Real, st, a, ref rng);
+            if (Simulator.Outcome(t.Real, st) == CraftOutcome.Completed && st.Quality >= t.Goal) ok++;
+        }
+        Check("换一批球色复测也够", ok >= games * 0.92, $"{ok}/{games}");
+        Check("报告了进度", news.Count > 0 && news.All(n => n.Games > 0 && n.Reached <= n.Games) && news.Any(n => n.Sure));
+        Check("开不了工时不算达标", new StatFinder(s => Build(s, 5200), 0.95).Measure(low) == (0, 0));
+        var foods = finder.Foods(data.Consumables, low, null, null);
+        Check("换食药的结果是真吃得到的数", foods.Count > 0 && foods.All(f => f.Total == StatFinder.Total(low, f.Food, f.Potion) && f.Total != low && f.Enough == f.Rate >= 0.95));
     }
 
     private static void Fuzz(GameData data)
