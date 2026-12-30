@@ -25,6 +25,14 @@ public static class CraftTracker
     /// <param name="hint">刚才建议的技能：几个技能结果看起来一样时优先认它</param>
     public static Observed Advance(CraftSpec s, in CraftState before, in CraftState seen, CraftAction hint = CraftAction.None)
     {
+        var found = Find(s, before, seen, hint, 0);
+        // 品质的取整和游戏可能差 1：别的都对得上就认，品质以看到的为准
+        return found.Action != CraftAction.None ? found : Find(s, before, seen, hint, 1);
+    }
+
+    /// <param name="slack">加了品质的技能，品质允许差多少</param>
+    private static Observed Find(CraftSpec s, in CraftState before, in CraftState seen, CraftAction hint, int slack)
+    {
         var want = Visible(seen);
         // 奇迹之材按实际时间走，推演的结束时刻可能差一点，所以不比；但从无到有只可能是刚用了它
         var miracle = before.MaterialMiracleMs <= 0 && seen.MaterialMiracleMs > 0;
@@ -37,6 +45,7 @@ public static class CraftTracker
             for (var failed = 0; failed < (Simulator.SuccessRate(before, a) < 1 ? 2 : 1); failed++)
             {
                 var next = Simulator.Apply(s, before, a, failed == 0, seen.Condition);
+                if (next.Quality != before.Quality && Math.Abs(next.Quality - seen.Quality) <= slack) next.Quality = seen.Quality;
                 var same = Visible(next) with { MaterialMiracleMs = 0 };
                 // 做完的那一下，游戏不再更新增益和步数
                 if (Simulator.IsFinished(s, next) ? same.Progress != want.Progress || same.Quality != want.Quality || Math.Max((short)0, same.Durability) != Math.Max((short)0, want.Durability) : same != want) continue;

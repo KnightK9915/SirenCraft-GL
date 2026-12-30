@@ -159,8 +159,9 @@ public static class Simulator
         if (efficiency < 0)
             return s.MaxQuality;
 
-        // 按单精度、固定顺序计算：先乘后舍的结果会比精确值少 1（Artisan 作者在游戏内核对过的例子：
-        // 基础 430、坯料加工、内静 3、改革，游戏得 1676 而不是 1677）。不要改成整数或双精度。
+        // 按单精度、固定顺序计算，不要改成整数或双精度，也不要调换顺序：结果会在整数边界差 1。游戏内的例子，都是坯料加工：
+        // 基础 430、内静 3、改革，得 1676，精确值是 1677（Artisan 作者核对）；
+        // 基础 300、内静 3、阔步加改革、高品质，得 2925；球色放在内静后面乘会得 2924（issue #5）。
         var buff = 1f + (st.GreatStrides > 0 ? 1f : 0f) + (st.Innovation > 0 ? 0.5f : 0f);
         var innerQuiet = 1f + st.InnerQuiet / 10f;
         var condition = st.Condition switch
@@ -174,8 +175,8 @@ public static class Simulator
             return (int)((long)s.BaseQuality * efficiency * (int)(buff * 2) * (10 + st.InnerQuiet) * (int)(condition * 4) / 8000);
         var q = s.BaseQuality * (float)efficiency / 100f;
         q *= buff;
-        q *= innerQuiet;
         q *= condition;
+        q *= innerQuiet;
         return (int)q;
     }
 

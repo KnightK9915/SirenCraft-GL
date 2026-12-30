@@ -7,7 +7,7 @@ public sealed record RuleOptions
 {
     public static readonly RuleOptions Default = new();
 
-    /// <summary>品质按单精度浮点计算（Artisan 作者在游戏内核对过一例），否则按精确整数。两者最多差 1。</summary>
+    /// <summary>品质按单精度浮点计算（乘的顺序由游戏内的实例定出，见 <see cref="Simulator.QualityGain"/>），否则按精确整数。两者最多差 1。</summary>
     public bool SinglePrecisionQuality { get; init; } = true;
     /// <summary>高难配方的高品质之后必定回到通常。Artisan 的采样不支持这一说法，Craftimizer 与 BestCraft 采用。</summary>
     public bool ExpertGoodReturnsToNormal { get; init; }

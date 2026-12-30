@@ -29,7 +29,7 @@ static class SelfTest
     {
         var rng = new Rng(20261229);
         var recipes = data.Recipes.Values.Where(r => r.RequiredStatus == 0).ToArray();
-        int steps = 0, unknown = 0, hidden = 0, blind = 0;
+        int steps = 0, unknown = 0, hidden = 0, blind = 0, rounded = 0, misread = 0;
         for (var i = 0; i < 4000; i++)
         {
             var r = recipes[(int)(rng.NextDouble() * recipes.Length)];
@@ -49,12 +49,21 @@ static class SelfTest
                 steps++;
                 if (found.Action == CraftAction.None) unknown++;
                 else if (!Simulator.IsFinished(s, st) && found.State != st) hidden++;
+                // 游戏的品质和推演差 1 时也要认得出，并以游戏的为准
+                if (st.Quality > before.Quality && st.Quality < s.MaxQuality)
+                {
+                    rounded++;
+                    var off = seen with { Quality = seen.Quality + (steps % 2 == 0 ? 1 : -1) };
+                    var near = CraftTracker.Advance(s, before, off, a);
+                    if (near.Action == CraftAction.None || near.State.Quality != off.Quality) misread++;
+                }
                 // 不给提示、并且一路沿用自己认出来的状态
                 guess = CraftTracker.Advance(s, guess, seen).State;
                 if (!Simulator.IsFinished(s, st) && guess != st) blind++;
             }
         }
         Check("认出每一步", unknown == 0, $"{unknown}/{steps} 步认不出");
+        Check("品质差 1 也认得出", rounded > 0 && misread == 0, $"{misread}/{rounded} 步认不出");
         Check("还原看不到的状态", hidden == 0, $"{hidden}/{steps} 步还原错");
         Console.WriteLine($"按键识别：{steps} 步，认不出 {unknown}，按提示还原错 {hidden}；完全不给提示时隐藏状态有出入 {100.0 * blind / steps:0.00}%");
     }
@@ -560,6 +569,10 @@ static class SelfTest
         var s = Spec(300, 430);
         // Artisan 作者记录的游戏内数值
         Equal("品质单精度取整", Simulator.QualityGain(s, new CraftState { InnerQuiet = 3, Innovation = 1, Durability = 80 }, CraftAction.PreparatoryTouch), 1676);
+        // issue #5：游戏里 1785 加到 4710
+        Equal("品质先乘球色再乘内静", Simulator.QualityGain(Spec(298, 300), new CraftState { InnerQuiet = 3, Innovation = 1, GreatStrides = 3, Condition = Condition.Good, Durability = 40 }, CraftAction.PreparatoryTouch), 2925);
+        // 本机记录，2026-12-29
+        Equal("品质先乘球色再乘内静，内静 4", Simulator.QualityGain(Spec(298, 298), new CraftState { InnerQuiet = 4, Innovation = 1, GreatStrides = 3, Condition = Condition.Good, Durability = 40 }, CraftAction.PreparatoryTouch), 3129);
 
         var st = Play(s, Simulator.Initial(s), CraftAction.MuscleMemory);
         Equal("坚信进展", st.Progress, 900);

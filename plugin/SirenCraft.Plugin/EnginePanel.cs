@@ -31,6 +31,8 @@ public sealed class EnginePanel(ITextureProvider textures, IDataManager excel, G
     /// <summary>画出一个技能图标占的位置，鼠标停上去显示名字。</summary>
     public void Icon(CraftAction a, int job, float size, bool framed = false)
     {
+        // 没认出来的一步没有图标；编号 0 在技能表里是有图标的，不能拿去查
+        if (a == CraftAction.None) { ImGui.Dummy(new(size, size)); return; }
         var id = data.ActionId(a, job);
         if (!_icons.TryGetValue(id, out var icon))
             _icons[id] = icon = id >= 100000
@@ -38,7 +40,7 @@ public sealed class EnginePanel(ITextureProvider textures, IDataManager excel, G
                 : excel.GetExcelSheet<Lumina.Excel.Sheets.Action>().TryGetRow(id, out var x) ? x.Icon : null;
         if (icon is { } i) ImGui.Image(textures.GetFromGameIcon(new GameIconLookup(i)).GetWrapOrEmpty().Handle, new(size, size)); else ImGui.Dummy(new(size, size));
         if (framed) ImGui.GetWindowDrawList().AddRect(ImGui.GetItemRectMin(), ImGui.GetItemRectMax(), U(Win), 3 * Scale, ImDrawFlags.None, 2 * Scale);
-        if (a != CraftAction.None && ImGui.IsItemHovered()) ImGui.SetTooltip(ActionInfo.Of(a).Name);
+        if (ImGui.IsItemHovered()) ImGui.SetTooltip(ActionInfo.Of(a).Name);
     }
 
     /// <param name="live">正在进行的制作；复盘时为 null</param>
@@ -193,8 +195,11 @@ public sealed class EnginePanel(ITextureProvider textures, IDataManager excel, G
         var n = Math.Clamp((int)((ImGui.GetMousePos().X - at.X) / size.X * span), 0, steps - 1);
         draw.AddLine(new(X(n), at.Y), new(X(n), at.Y + size.Y), U(Faint), 1);
         var step = game.Steps[n];
-        ImGui.SetTooltip($"第 {n + 1} 步　{NameOf(n == 0 ? Condition.Normal : game.Steps[n - 1].Next)}\n{Title(step)}{(step.Success ? "" : "（失败）")}" + (game.Looks.TryGetValue(n, out var look) ? $"\n{GoalOf(game.Recipe)} {look.Win:P0}　做成 {look.Made:P0}" : ""));
+        ImGui.SetTooltip($"第 {n + 1} 步　{NameOf(n == 0 ? Condition.Normal : game.Steps[n - 1].Next)}\n{Title(step)}{(Failed(step) ? "（失败）" : "")}" + (game.Looks.TryGetValue(n, out var look) ? $"\n{GoalOf(game.Recipe)} {look.Win:P0}　做成 {look.Made:P0}" : ""));
     }
+
+    /// <summary>技能本身失败；没认出来的不知道成没成</summary>
+    private static bool Failed(LiveStep s) => !s.Success && s.Action != CraftAction.None;
 
     private static string Title(LiveStep s) => s.Action == CraftAction.None ? "没认出来" : ActionInfo.Of(s.Action).Name;
 
@@ -217,7 +222,7 @@ public sealed class EnginePanel(ITextureProvider textures, IDataManager excel, G
             ImGui.TableNextColumn();
             Icon(s.Action, game.Recipe.Job, ImGui.GetTextLineHeight());
             ImGui.SameLine(0, 4 * Scale);
-            if (s.Success) ImGui.TextUnformatted(Title(s)); else ImGui.TextColored(Bad, Title(s) + " 失败");
+            if (s.Success) ImGui.TextUnformatted(Title(s)); else ImGui.TextColored(Bad, Title(s) + (Failed(s) ? " 失败" : ""));
             // 这一步按下时的球色
             var c = i == 0 ? Condition.Normal : game.Steps[i - 1].Next;
             ImGui.TableNextColumn();

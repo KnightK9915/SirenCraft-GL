@@ -46,7 +46,7 @@ static void Log(GameData data, Options o)
     foreach (var s in x.Steps)
     {
         string Name(CraftAction a) => a == CraftAction.None ? "没认出" : ActionInfo.Of(a).Name;
-        Console.WriteLine($"{++k,3} [{Labels.NameOf(seen)}] {Name(s.Action)}{(s.Success ? "" : "（失败）")}{(s.Suggested == s.Action || s.Suggested == CraftAction.None ? "" : $"（建议 {Name(s.Suggested)}）")}{(s.Chance > 0 ? $"  把握 {s.Chance:P1}" : "")}{(x.App == null ? "" : $"  → 进展 {s.Progress} 品质 {s.Quality} 耐久 {s.Durability} 制作力 {s.Cp}")}");
+        Console.WriteLine($"{++k,3} [{Labels.NameOf(seen)}] {Name(s.Action)}{(s.Success || s.Action == CraftAction.None ? "" : "（失败）")}{(s.Suggested == s.Action || s.Suggested == CraftAction.None ? "" : $"（建议 {Name(s.Suggested)}）")}{(s.Chance > 0 ? $"  把握 {s.Chance:P1}" : "")}{(x.App == null ? "" : $"  → 进展 {s.Progress} 品质 {s.Quality} 耐久 {s.Durability} 制作力 {s.Cp}")}");
         seen = s.Next;
     }
 }
