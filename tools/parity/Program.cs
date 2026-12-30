@@ -194,13 +194,14 @@ sealed class Worker(GameData data, Recipe[] recipes, Recipe[] experts, Recipe[] 
                 "制作力" when BrokenChain(before, a, last) => "已知 Artisan 的上级加工连击不要求中级加工也是连击",
                 "稳手" or "良机" when free => "已知 Artisan 让不消耗作业次数的技能也推进稳手和良机",
                 "良机" when a == CraftAction.HastyTouch && before.Expedience > 0 => "已知 对方让连续仓促刷新良机，raphael 有游戏内反例",
+                "品质" when Math.Abs(x - y) == 1 => "已知 品质取整：都按单精度，Artisan 先乘内静再乘球色，和游戏内实例差 1",
                 "奇迹时间" when a is CraftAction.DaringTouch or CraftAction.CarefulObservation => "已知 冒进、设计变动的动作时长估计不同",
                 _ => null,
             };
         return field switch
         {
             "进展" or "品质" when _baseDiffers => "已知 Craftimizer 用浮点算基础值，整数边界少 1",
-            "品质" when Math.Abs(x - y) == 1 => "已知 品质取整：我们与 Artisan 按单精度，Craftimizer 按整数",
+            "品质" when Math.Abs(x - y) == 1 => "已知 品质取整：我们按单精度，Craftimizer 按整数",
             "耐久" when ours.Progress >= s.MaxProgress && y == Math.Min(s.MaxDurability, x + 5) => "已知 Craftimizer 在制作完成后仍触发一次掌握",
             "良机" when a == CraftAction.HastyTouch && before.Expedience > 0 => "已知 对方让连续仓促刷新良机，raphael 有游戏内反例",
             "良机" when before.Condition == Condition.Primed => "已知 Craftimizer 让长持续延长工匠的良机",

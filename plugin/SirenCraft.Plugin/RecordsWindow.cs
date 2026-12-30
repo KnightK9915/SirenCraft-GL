@@ -2,13 +2,14 @@ using Dalamud.Bindings.ImGui;
 using Dalamud.Interface.Utility.Raii;
 using Dalamud.Interface.Windowing;
 using SirenCraft.Core;
+using SirenCraft.Solver;
 
 namespace SirenCraft.Plugin;
 
 public sealed class RecordsWindow(Recorder recorder, GameData data)
     : Window("###SirenCraftRecords", ImGuiWindowFlags.AlwaysAutoResize)
 {
-    private Recorder.Line[] _rows = [];
+    private CraftRecord[] _rows = [];
     private int _selected, _stepPage;
     private const int PageSize = 6, StepPageSize = 10;
     private int? _confirm;
@@ -119,9 +120,9 @@ public sealed class RecordsWindow(Recorder recorder, GameData data)
             ImGui.TableNextColumn();
             ImGui.TextDisabled($"{i+1}");
             ImGui.TableNextColumn();
-            var label = L.Skill(step.Action);
-            if (step.Success) ImGui.TextUnformatted(label);
-            else ImGui.TextColored(Journal.Red, label + " " + L.T("Failed"));
+            if (step.Action == CraftAction.None) ImGui.TextDisabled(L.T("Unknown"));
+            else if (step.Success) ImGui.TextUnformatted(L.Skill(step.Action));
+            else ImGui.TextColored(Journal.Red, L.Skill(step.Action) + " " + L.T("Failed"));
             ImGui.TableNextColumn();
             ImGui.TextUnformatted(step.Suggested == CraftAction.None ? "-" : L.Skill(step.Suggested));
             ImGui.TableNextColumn();

@@ -47,6 +47,9 @@ def build_entry(release):
         raise ValueError("Unexpected plugin identity, version or API level")
     # Allow listing copy edits without replacing a published ZIP.
     listing = json.loads((INDEX.parent / "plugin/SirenCraft.Plugin/SirenCraft.json").read_bytes())
+    # Keep the published copy when the development branch moves ahead of the release.
+    if listing["AssemblyVersion"] != number and INDEX.exists():
+        listing, = json.loads(INDEX.read_bytes())
     if listing["AssemblyVersion"] == number:
         for key in ("Punchline", "Description"):
             manifest[key] = listing[key]

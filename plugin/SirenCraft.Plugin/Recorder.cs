@@ -9,12 +9,12 @@ namespace SirenCraft.Plugin;
 /// 把每次制作记到本机文件，一行一局，用来核对球色概率、技能耗时和模拟器规则。
 /// 不联网，不记角色名、服务器或任何能认出人的内容。
 /// </summary>
-public sealed class Recorder(string directory, IPluginLog log)
+public sealed class Recorder(string directory, string app, IPluginLog log)
 {
-    internal sealed record Line(DateTime Time, int Recipe, int Level, int Craftsmanship, int Control, int Cp, bool Specialist, bool FromStart, CraftOutcome Outcome, int Quality, int MaxQuality, int Unexplained, int DelineationsBefore, int DelineationsAfter, bool Auto, IReadOnlyList<LiveStep> Steps);
-
     private readonly Lock _gate = new();
-    private readonly List<Line> _history = [];
+    private readonly List<CraftRecord> _history = [];
+    private Task _writing = Task.CompletedTask;
+    public void Flush() => _writing.Wait(2000);
     private int _pending;
     public bool Saving => Volatile.Read(ref _pending) != 0;
     public string Directory { get; } = directory;
@@ -36,7 +36,7 @@ public sealed class Recorder(string directory, IPluginLog log)
                 yield return path;
     }
 
-    internal Line[] Snapshot()
+    internal CraftRecord[] Snapshot()
     {
         lock (_gate) return _history.OrderByDescending(x => x.Time).ToArray();
     }
@@ -49,13 +49,8 @@ public sealed class Recorder(string directory, IPluginLog log)
             try
             {
                 foreach (var file in Months())
-                    foreach (var text in File.ReadLines(file))
-                        try
-                        {
-                            if (JsonSerializer.Deserialize<Line>(text, SolveService.Json) is { Steps: not null } x
-                                && x.Steps.All(s => s != null)) Count(data, x);
-                        }
-                        catch (JsonException) { } // Ignore incomplete lines.
+                    foreach (var x in CraftLog.Read(file))
+                        if (x.Steps.All(s => s != null)) Count(data, x);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException)
             {
@@ -95,10 +90,11 @@ public sealed class Recorder(string directory, IPluginLog log)
     public void Save(GameData data, LiveCraft live, CraftOutcome outcome, bool auto)
     {
         if (live.Who is not { } who || live.Steps.Count == 0) return;
-        var line = new Line(DateTime.UtcNow, who.Recipe, who.Level, who.Craftsmanship, who.Control, who.Cp, who.Specialist, live.FromStart, outcome, live.State.Quality, live.Spec!.MaxQuality, live.Unexplained, live.Delineations.Start, live.Delineations.Now, auto, [.. live.Steps]);
+        var line = new CraftRecord(DateTime.UtcNow, who.Recipe, who.Level, who.Craftsmanship, who.Control, who.Cp, who.Specialist, live.FromStart, outcome, live.State.Quality, live.Spec!.MaxQuality, live.Unexplained, live.Delineations.Start, live.Delineations.Now, auto, [.. live.Steps],
+            app, who.Goal, live.UseSpecialist, who.EnhancedGood, who.Manipulation, live.Notice);
         var text = JsonSerializer.Serialize(line, SolveService.Json) + "\n";
         Interlocked.Increment(ref _pending);
-        Task.Run(() =>
+        _writing = _writing.ContinueWith(_ =>
         {
             try
             {
@@ -111,10 +107,10 @@ public sealed class Recorder(string directory, IPluginLog log)
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { log.Warning(e, "制作记录没有写成"); }
             finally { Interlocked.Decrement(ref _pending); }
-        });
+        }, TaskScheduler.Default);
     }
 
-    private void Count(GameData data, Line x)
+    private void Count(GameData data, CraftRecord x)
     {
         lock (_gate)
         {

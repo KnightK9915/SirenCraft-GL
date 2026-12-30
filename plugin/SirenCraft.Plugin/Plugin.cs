@@ -43,7 +43,7 @@ public sealed class Plugin : IDalamudPlugin
         Journal.Night = _settings.Night;
         _reader = new(gui, condition, objects, player, unlocks, excel, _service.Data, _settings);
         _live = new(_service);
-        _recorder = new(Path.Combine(pi.GetPluginConfigDirectory(), "records"), log);
+        _recorder = new(Path.Combine(pi.GetPluginConfigDirectory(), "records"), $"SirenCraft-GL {pi.Manifest.AssemblyVersion.ToString(3)}", log);
         _recorder.Load(_service.Data);
         _hotbars = new(gui, _service.Data);
         _command = new CommandInfo((_, what) => Open(what.Trim())) { HelpMessage = L.T("Help") };
@@ -146,5 +146,6 @@ public sealed class Plugin : IDalamudPlugin
         Journal.Display.Dispose();
         _font.Dispose();
         _ipc.Dispose();
+        _recorder.Flush();
     }
 }

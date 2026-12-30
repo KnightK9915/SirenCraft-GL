@@ -42,6 +42,7 @@ public sealed class EnginePanel(ITextureProvider textures, IDataManager excel, G
     /// <summary>在指定位置画一个技能图标。</summary>
     public void IconAt(ImDrawListPtr dl, CraftAction a, int job, Vector2 at, float size, float alpha = 1)
     {
+        if (a == CraftAction.None) return;
         var id = data.ActionId(a, job);
         if (!_icons.TryGetValue(id, out var icon))
             _icons[id] = icon = id >= 100000
@@ -187,28 +188,29 @@ public sealed class EnginePanel(ITextureProvider textures, IDataManager excel, G
             dl.AddRectFilled(at + new Vector2(24, (RowH - 22) / 2) * S, at + new Vector2(28, (RowH + 22) / 2) * S, U(ColorOf(c)));
             IconAt(dl, s.Action, game.Recipe.Job, at + new Vector2(IconX, (RowH - 22) / 2) * S, 22 * S);
             var room = PlotLeft - (NameX + 8) * S;
-            var title = Journal.Fit(Title(s) + (s.Success ? "" : " " + L.T("Failed")), room);
-            dl.AddText(new(at.X + NameX * S, y), U(s.Success ? Journal.Ink : Journal.Red), title);
+            var failed = s.Action != CraftAction.None && !s.Success;
+            var title = Journal.Fit(Title(s) + (!failed ? "" : " " + L.T("Failed")), room);
+            dl.AddText(new(at.X + NameX * S, y), U(failed ? Journal.Red : Journal.Ink), title);
             var used = ImGui.CalcTextSize(title).X + 8 * S;
             if (c != Condition.Normal && used + ImGui.CalcTextSize(NameOf(c)).X <= room)
                 dl.AddText(new(at.X + NameX * S + used, y), U(ColorOf(c)), NameOf(c));
 
             var before = game.Looks.GetValueOrDefault(i);
             var after = game.Looks.GetValueOrDefault(i + 1);
-            var loss = game.Losses.GetValueOrDefault(i);
-            var bad = loss >= .02 || !s.Success;
-            var label = loss >= .02 ? $"{L.T("Mistake")} −{loss * 100:0.#}" : !s.Success && before != null && after != null && before.Win - after.Win >= .005 ? $"−{(before.Win - after.Win) * 100:0}" : "";
+            var loss = s.Action == CraftAction.None ? 0 : game.Losses.GetValueOrDefault(i);
+            var bad = loss >= .02 || failed;
+            var label = loss >= .02 ? $"{L.T("Mistake")} −{loss * 100:0.#}" : failed && before != null && after != null && before.Win - after.Win >= .005 ? $"−{(before.Win - after.Win) * 100:0}" : "";
             if (before != null) points.Add((new(at.X + x(before.Win), at.Y + RowH * S / 2), bad, label));
 
             ImGui.SetCursorScreenPos(at);
             ImGui.Dummy(new(Width, RowH * S));
             if (!ImGui.IsItemHovered()) continue;
             dl.AddRectFilled(at, at + new Vector2(Width, RowH * S), U(Journal.Green, .07f));
-            var tip = $"{L.F("Step", i + 1)}  {NameOf(c)}\n{Title(s)}{(s.Success ? "" : $" ({L.T("Failed")})")}";
+            var tip = $"{L.F("Step", i + 1)}  {NameOf(c)}\n{Title(s)}{(!failed ? "" : $" ({L.T("Failed")})")}";
             if (before != null) tip += $"\n{GoalOf(game.Recipe)} {before.Win:P0}  {L.T("Made")} {before.Made:P0}";
             if (before != null && after != null) tip += $"\n{L.T("Change")} {(after.Win - before.Win) * 100:+0;-0;0}";
             if (loss >= .005) tip += "\n" + L.F("Loss", L.Skill(s.Suggested), loss * 100);
-            else if (before != null && after != null) tip += "\n" + L.T("Luck");
+            else if (s.Action != CraftAction.None && before != null && after != null) tip += "\n" + L.T("Luck");
             ImGui.SetTooltip(tip);
         }
 

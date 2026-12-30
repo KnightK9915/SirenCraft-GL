@@ -17,7 +17,7 @@ static class SelfTest
     /// <param name="only">只跑这一组，不填就全跑</param>
     public static int Run(GameData data, string? only = null)
     {
-        foreach (var (name, test) in new (string, Action)[] { ("Tables", () => Tables(data)), ("Presets", () => Presets(data)), ("Rules", () => Rules()), ("AllRecipes", () => AllRecipes(data)), ("Fuzz", () => Fuzz(data)), ("Tracker", () => Tracker(data)), ("Service", () => Service(data)), ("Live", () => Live(data)), ("Mission", () => Mission(data)), ("Sharing", () => Sharing(data)), ("Hurried", () => Hurried(data)), ("Auto", () => Auto(data)) })
+        foreach (var (name, test) in new (string, Action)[] { ("Tables", () => Tables(data)), ("Presets", () => Presets(data)), ("Rules", () => Rules()), ("AllRecipes", () => AllRecipes(data)), ("Fuzz", () => Fuzz(data)), ("Tracker", () => Tracker(data)), ("Service", () => Service(data)), ("Live", () => Live(data)), ("Mission", () => Mission(data)), ("Sharing", () => Sharing(data)), ("Hurried", () => Hurried(data)), ("Auto", () => Auto(data)), ("Records", () => Records(data)) })
             if (only == null || name.Equals(only, StringComparison.OrdinalIgnoreCase)) test();
         Check("有东西可测", _passed > 0, only == null ? "" : $"没有叫 {only} 的一组");
         Console.WriteLine($"自检：通过 {_passed}，失败 {_failed}");
@@ -29,7 +29,7 @@ static class SelfTest
     {
         var rng = new Rng(20261229);
         var recipes = data.Recipes.Values.Where(r => r.RequiredStatus == 0).ToArray();
-        int steps = 0, unknown = 0, hidden = 0, blind = 0;
+        int steps = 0, unknown = 0, hidden = 0, blind = 0, rounded = 0, misread = 0;
         for (var i = 0; i < 4000; i++)
         {
             var r = recipes[(int)(rng.NextDouble() * recipes.Length)];
@@ -49,12 +49,21 @@ static class SelfTest
                 steps++;
                 if (found.Action == CraftAction.None) unknown++;
                 else if (!Simulator.IsFinished(s, st) && found.State != st) hidden++;
+                // 游戏的品质和推演差 1 时也要认得出，并以游戏的为准
+                if (st.Quality > before.Quality && st.Quality < s.MaxQuality)
+                {
+                    rounded++;
+                    var off = seen with { Quality = seen.Quality + (steps % 2 == 0 ? 1 : -1) };
+                    var near = CraftTracker.Advance(s, before, off, a);
+                    if (near.Action == CraftAction.None || near.State.Quality != off.Quality) misread++;
+                }
                 // 不给提示、并且一路沿用自己认出来的状态
                 guess = CraftTracker.Advance(s, guess, seen).State;
                 if (!Simulator.IsFinished(s, st) && guess != st) blind++;
             }
         }
         Check("认出每一步", unknown == 0, $"{unknown}/{steps} 步认不出");
+        Check("品质差 1 也认得出", rounded > 0 && misread == 0, $"{misread}/{rounded} 步认不出");
         Check("还原看不到的状态", hidden == 0, $"{hidden}/{steps} 步还原错");
         Console.WriteLine($"按键识别：{steps} 步，认不出 {unknown}，按提示还原错 {hidden}；完全不给提示时隐藏状态有出入 {100.0 * blind / steps:0.00}%");
     }
@@ -166,6 +175,76 @@ static class SelfTest
         Console.WriteLine($"前期 / 中期 / 后期的步数：{string.Join(" / ", phases)}");
         Console.WriteLine($"逐帧跟踪：{crafts} 局 {presses} 次按键（奇迹之材期间 {miracles} 次），跟丢 {wrong}，没有建议 {missing}，结果不符 {mismatched}");
     }
+    /// <summary>制作记录：写进去的读回来一样，按记录能重放出同样的结果；坏行和旧格式不影响别的，写不进去不出错。</summary>
+    private static void Records(GameData data)
+    {
+        var dir = Path.Combine(Path.GetTempPath(), $"sirencraft-{Guid.NewGuid():N}");
+        try
+        {
+            var service = SolveService.Load(data.Directory);
+            var failures = 0;
+            var log = new CraftLog(dir, "测试", _ => failures++);
+            var kept = new List<(CraftSpec Spec, LiveStep[] Steps, CraftOutcome Outcome)>();
+            foreach (var (id, stopAt) in new[] { (38253, 999), (37703, 999), (37703, 6) }) // 最后一局做到一半就关掉
+            {
+                var who = new SolveRequest { Recipe = id, Craftsmanship = 5853, Control = 5469, Cp = 664, Specialist = true };
+                var s = service.Prepare(who).Spec;
+                var (live, st, rng, time) = (new LiveCraft(service, background: false), Simulator.Initial(s), new Rng(5), 1000L);
+                live.Ended += o => { kept.Add((s, [.. live.Steps], o)); log.Save(data, live, o, auto: true); };
+                void See(bool busy, int frames) { for (var i = 0; i < frames; i++) live.Update(new(who, CraftTracker.Visible(st), (s.MaxProgress, s.MaxQuality, s.MaxDurability), busy, 0, true, null, time += 16)); }
+                See(false, 5);
+                for (var k = 0; k < stopAt && !Simulator.IsFinished(s, st) && live.Advice is { Ok: true } a; k++)
+                {
+                    See(true, 5);
+                    st = Simulator.Step(s, st, a.Action, ref rng);
+                    See(false, 60);
+                }
+                live.Update(null);
+            }
+            log.Flush();
+            var file = System.IO.Directory.GetFiles(dir).Single();
+            var back = CraftLog.Read(file).ToArray();
+            Equal("记录·局数", back.Length, 3);
+            for (var i = 0; i < back.Length && i < kept.Count; i++)
+            {
+                var (x, (s, steps, outcome)) = (back[i], kept[i]);
+                Check("记录·步骤一致", x.Steps.SequenceEqual(steps), $"第 {i + 1} 局");
+                Equal("记录·结果", x.Outcome, outcome);
+                Check("记录·附带信息", x is { App: "测试", Auto: true, UseSpecialist: true, FromStart: true, Cp: 664, Unexplained: 0 }, x.ToString());
+                var st = Simulator.Initial(s);
+                var same = true;
+                foreach (var step in x.Steps)
+                {
+                    st = Simulator.Apply(s, st, step.Action, step.Success, step.Next);
+                    same &= (st.Progress, st.Quality, (int)st.Durability, (int)st.CP) == (step.Progress, step.Quality, step.Durability, step.Cp) && step.Chance is > 0 and <= 1;
+                }
+                Check("记录·能重放", same && st.Quality == x.Quality, $"第 {i + 1} 局");
+            }
+            Equal("记录·没做完就关", back[^1].Outcome, CraftOutcome.InProgress);
+            // 旧版插件的一行，加一行写坏的
+            File.AppendAllText(file, "{\"time\":\"2026-12-29T15:33:43Z\",\"recipe\":37703,\"level\":100,\"outcome\":\"Completed\",\"steps\":[{\"action\":\"Reflect\",\"success\":true,\"next\":\"Good\",\"drawn\":true,\"millis\":2047}]}\n{\"time\":\"20\n");
+            var again = new CraftLog(dir, "测试");
+            again.Load(data);
+            Equal("记录·旧格式和坏行", again.Crafts, 4);
+            // 目录的位置被一个文件占了
+            var blocked = new CraftLog(file, "测试", _ => failures++);
+            var other = new LiveCraft(service, background: false);
+            other.Ended += o => blocked.Save(data, other, o, false);
+            var (w2, begin) = (new SolveRequest { Recipe = 37703, Craftsmanship = 5853, Control = 5469, Cp = 664 }, 1000L);
+            var s2 = service.Prepare(w2).Spec;
+            var st2 = Simulator.Initial(s2);
+            for (var round = 0; round < 2; round++)
+            {
+                for (var i = 0; i < 70; i++) other.Update(new(w2, CraftTracker.Visible(st2), (s2.MaxProgress, s2.MaxQuality, s2.MaxDurability), false, 0, false, null, begin += 16));
+                if (round == 0) st2 = Simulator.Apply(s2, st2, CraftAction.Reflect, true, Condition.Normal);
+            }
+            other.Update(null);
+            blocked.Flush();
+            Equal("记录·写不进去只提醒", failures, 1);
+        }
+        finally { if (System.IO.Directory.Exists(dir)) System.IO.Directory.Delete(dir, true); }
+    }
+
     /// <summary>宇宙稳手的次数：实机里长持续时使用给 5 次，按 3 次算会认不出，次数就一直不扣，用完了还在推荐。</summary>
     private static void Mission(GameData data)
     {
@@ -490,6 +569,10 @@ static class SelfTest
         var s = Spec(300, 430);
         // Artisan 作者记录的游戏内数值
         Equal("品质单精度取整", Simulator.QualityGain(s, new CraftState { InnerQuiet = 3, Innovation = 1, Durability = 80 }, CraftAction.PreparatoryTouch), 1676);
+        // issue #5：游戏里 1785 加到 4710
+        Equal("品质先乘球色再乘内静", Simulator.QualityGain(Spec(298, 300), new CraftState { InnerQuiet = 3, Innovation = 1, GreatStrides = 3, Condition = Condition.Good, Durability = 40 }, CraftAction.PreparatoryTouch), 2925);
+        // 本机记录，2026-12-29
+        Equal("品质先乘球色再乘内静，内静 4", Simulator.QualityGain(Spec(298, 298), new CraftState { InnerQuiet = 4, Innovation = 1, GreatStrides = 3, Condition = Condition.Good, Durability = 40 }, CraftAction.PreparatoryTouch), 3129);
 
         var st = Play(s, Simulator.Initial(s), CraftAction.MuscleMemory);
         Equal("坚信进展", st.Progress, 900);
