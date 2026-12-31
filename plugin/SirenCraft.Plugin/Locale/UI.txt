@@ -134,3 +134,46 @@ Mission|任务|任務|Mission|ミッション|임무
 Charges|{0}剩 {1} 次|{0}剩 {1} 次|{0} × {1} left|{0} 残り{1}回|{0} 남은 횟수 {1}회
 Reserved|预留 {0} 次|預留 {0} 次|Save {0} for later|次回以降に{0}回温存|이후 제작에 {0}회 남김
 Gold|金星 {0} 分，已有 {1} 分|金星 {0} 分，已有 {1} 分|Gold target {0} · Current {1}|金評価 {0}点・現在 {1}点|금 등급 {0}점 · 현재 {1}점
+Tune|求解参数|求解參數|Solver settings|計算設定|계산 설정
+TuneIntro|建议先用默认值。下方实测结果因装备和配方而异。选择“只冲最高”时，求稳时机和限时任务节奏不生效。|建議先用預設值。實測結果因裝備和配方而異。選擇「只拚最高」時，求穩時機和限時任務節奏不生效。|Start with the defaults. Benchmarks vary with gear and recipe. Highest tier only ignores the safety threshold and timed mission pace.|まずは初期設定をお試しください。測定結果は装備やレシピによって異なります。「最高ランクのみ」では安全策への切替と時間制限ミッションのペースは無効です。|기본값을 권장합니다. 측정 결과는 장비와 제작법에 따라 달라집니다. 최고 등급만 노릴 때는 안전 전환 기준과 시간 제한 임무 속도가 적용되지 않습니다.
+TuneDefault|{0}（默认）|{0}（預設）|{0} (default)|{0}（初期値）|{0} (기본값)
+TuneCustom|自定义 {0}|自訂 {0}|Custom {0}|手動 {0}|직접 설정 {0}
+TuneManual|手动调整|手動調整|Fine-tune values|数値を調整|세부 조정
+TuneReset|恢复默认参数|還原預設參數|Reset solver settings|計算設定を初期化|계산 설정 초기화
+TuneRange|范围 {0}～{1}，默认 {2}|範圍 {0}～{1}，預設 {2}|Range {0} to {1}. Default {2}.|範囲 {0}～{1}、初期値 {2}|범위 {0}~{1}, 기본값 {2}
+%|%|%|%|%|%
+%/秒|%/秒|%/秒|%/s|%/秒|%/초
+层|层|層|ply|層|단계
+节奏|节奏|節奏|Pace|ペース|속도
+求稳时机|求稳时机|求穩時機|Safety threshold|安全策への切替|안전 전환 기준
+限时任务节奏|限时任务节奏|限時任務節奏|Timed mission pace|時間制限ミッションのペース|시간 제한 임무 속도
+搜索层数|搜索层数|搜尋層數|Search depth|探索の深さ|탐색 깊이
+最稳|最稳|最穩|Safest|安定最優先|안정성 최우선
+均衡|均衡|均衡|Balanced|バランス|균형
+快|快|快|Fast|速度優先|빠르게
+更快|更快|更快|Faster|速度最優先|더 빠르게
+晚点求稳|晚点求稳|晚點求穩|Switch later|遅めに切替|늦게 전환
+早点求稳|早点求稳|早點求穩|Switch earlier|早めに切替|일찍 전환
+和平时一样|和平时一样|和平時一樣|Normal pace|通常どおり|평소대로
+偏稳|偏稳|偏穩|Steady|安定重視|안정 우선
+抢时间|抢时间|搶時間|Prioritize speed|時間優先|시간 우선
+更赶|更赶|更趕|Rush|最速重視|최단 시간
+2 层|2 层|2 層|2 ply|2 層|2단계
+3 层|3 层|3 層|3 ply|3 層|3단계
+paceHelp|每节省 1 秒可接受的达成率降幅。设为 0.1 时，快 10 秒最多降 1 个百分点。|每節省 1 秒可接受的達成率降幅。設為 0.1 時，快 10 秒最多降 1 個百分點。|How much chance to trade for speed. At 0.1, saving 10 seconds costs at most one percentage point.|1秒短縮するために許容する達成率の低下幅。0.1なら10秒で最大1ポイントです。|1초 단축에 허용할 달성 확률 감소 폭입니다. 0.1이면 10초당 최대 1%p입니다.
+safeBelowHelp|最高档达成率低于此值时兼顾较低档位。限时计分任务除外。|最高等級達成率低於此值時兼顧較低等級。限時計分任務除外。|Consider lower tiers when the chance of reaching the top tier falls below this value. Excludes timed scoring missions.|最高ランクの達成率がこの値を下回ると下位ランクも考慮します。時間制のスコアミッションは対象外です。|최고 등급 달성 확률이 이 값보다 낮으면 하위 등급도 고려합니다. 시간 제한 점수 임무는 제외됩니다.
+timedPaceHelp|只影响宇宙探索的三个限时计分任务。值越大越重视速度。|只影響宇宙探索的三個限時計分任務。值越大越重視速度。|Higher values favor speed in the three timed Cosmic Exploration scoring missions only.|コスモエクスプローラーの時間内にスコアを稼ぐ3つのミッションでのみ、値が大きいほど速度を重視します。|우주 개척의 시간 제한 점수 임무 3개에만 적용됩니다. 값이 클수록 속도를 우선합니다.
+depthHelp|搜索越深，计算越慢。|搜尋越深，計算越慢。|Looking further ahead takes more time.|深く読むほど計算時間が長くなります。|더 깊이 탐색할수록 계산 시간이 늘어납니다.
+pace最稳|高难满分率 96.3%，约 44 步。|高難度滿分率 96.3%，約 44 步。|Expert recipes scored full marks 96.3% of the time in about 44 steps.|高難易度の満点率 96.3%、約44手。|고난도 만점률 96.3%, 약 44단계.
+pace均衡|高难满分率 95.8%，约 41 步。普通 99.1%，约 20 步。|高難度滿分率 95.8%，約 41 步。普通 99.1%，約 20 步。|Full marks on 95.8% of expert crafts in about 41 steps and 99.1% of normal crafts in about 20.|高難易度の満点率 95.8%（約41手）、通常 99.1%（約20手）。|고난도 만점률 95.8% (약 41단계), 일반 99.1% (약 20단계).
+pace快|高难满分率 95.0%，约 38 步。|高難度滿分率 95.0%，約 38 步。|Expert recipes scored full marks 95.0% of the time in about 38 steps.|高難易度の満点率 95.0%、約38手。|고난도 만점률 95.0%, 약 38단계.
+pace更快|高难满分率 92.6%，约 36 步，失败率约 5%。|高難度滿分率 92.6%，約 36 步，失敗率約 5%。|Expert crafts averaged 36 steps, with 92.6% full marks and about 5% failures.|高難易度の満点率 92.6%、約36手。失敗率は約5%。|고난도 만점률 92.6%, 약 36단계, 실패율 약 5%.
+safeBelow晚点求稳|高难满分率 95.8%，普通略高于默认，失手时品质稍低。|高難度滿分率 95.8%，普通略高於預設，失手時品質稍低。|Expert full marks stayed at 95.8%. Normal crafts scored slightly better but misses had lower quality.|高難易度の満点率 95.8%。通常はわずかに向上しますが、目標未達時の品質はやや下がります。|고난도 만점률 95.8%. 일반 만점률은 조금 오르지만 목표 미달 시 품질은 낮아집니다.
+safeBelow均衡|普通满分率 99.1%，高难 95.8%。|普通滿分率 99.1%，高難度 95.8%。|Full marks on 99.1% of normal crafts and 95.8% of expert crafts.|通常の満点率 99.1%、高難易度 95.8%。|일반 만점률 99.1%, 고난도 95.8%.
+safeBelow早点求稳|普通满分率 98.3%，失败率未降低。|普通滿分率 98.3%，失敗率未降低。|Normal crafts scored full marks 98.3% of the time. Failures did not decrease.|通常の満点率 98.3%。失敗率は下がりません。|일반 만점률 98.3%. 실패율은 줄지 않았습니다.
+timedPace和平时一样|平均完成 8.1 件，通常总分最低。|平均完成 8.1 件，通常總分最低。|8.1 crafts per mission on average, usually the lowest score.|平均8.1個。合計スコアは通常最も低くなります。|평균 8.1개 제작. 대체로 총점이 가장 낮습니다.
+timedPace偏稳|平均完成 8.4 件，总分比平时高约 1%～6%。|平均完成 8.4 件，總分較平時節奏高約 1%～6%。|8.4 crafts on average, scoring about 1–6% above normal pace.|平均8.4個。通常ペースよりスコアが約1～6%向上。|평균 8.4개 제작. 평소보다 점수 약 1~6% 상승.
+timedPace抢时间|平均完成 8.4 件，装备一般时总分比平时高约 3%～7%。|平均完成 8.4 件，裝備一般時總分較平時高約 3%～7%。|8.4 crafts on average. With average gear, scores rose by about 3–7% over normal pace.|平均8.4個。標準的な装備では通常ペースよりスコアが約3～7%向上。|평균 8.4개 제작. 보통 장비에서 평소보다 점수 약 3~7% 상승.
+timedPace更赶|平均完成 8.4 件，总分略低于默认，装备差时更易失败。|平均完成 8.4 件，總分略低於預設，裝備較差時更易失敗。|8.4 crafts on average. Slightly lower scores and more failures with weaker gear.|平均8.4個。初期値よりスコアがやや低く、装備次第で失敗が増えます。|평균 8.4개 제작. 점수가 조금 낮고 장비가 약하면 실패가 늘어납니다.
+depth2 层|每步计算不到 0.001 秒。|每步計算不到 0.001 秒。|Under 0.001 seconds per step.|1手あたり0.001秒未満。|단계당 0.001초 미만.
+depth3 层|每步约 0.01 秒。高难满分率约高 0.7 个百分点，在误差范围内。|每步約 0.01 秒。高難度滿分率約高 0.7 個百分點，在誤差範圍內。|About 0.01 seconds per step. The 0.7 percentage point gain on expert crafts was within the margin of error.|1手あたり約0.01秒。高難易度の満点率は約0.7ポイント上がりますが誤差の範囲です。|단계당 약 0.01초. 고난도 만점률은 약 0.7%p 상승했으나 오차 범위 내입니다.

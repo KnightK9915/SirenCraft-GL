@@ -40,6 +40,8 @@ public sealed record SolveRequest
     public int? Delineations { get; init; }
     /// <summary>往后看几层，2 或 3；0 表示默认的 2 层。3 层在高难上每步要十几毫秒，成功率几乎一样</summary>
     public int Depth { get; init; }
+    /// <summary>节奏、求稳时机这些用户能调的值，不给就都用默认</summary>
+    public Tuning? Tuning { get; init; }
     /// <summary>当前状态；不给表示刚开始</summary>
     public StateDto? State { get; init; }
 }
@@ -125,10 +127,25 @@ public sealed class SolveService(GameData data, Planner planner)
     };
 
     /// <summary>
-    /// 90 级以上普通配方出高品质的概率有 12% 和 25% 两种说法。求解时按中间值算：无论真实是哪个，实测都几乎不吃亏，
-    /// 而按 25% 算、真实是 12% 时会丢掉几个百分点。等实机记录够多再定。
+    /// 90 级以上普通配方出高品质的概率，求解时假设的值。实机记录是 12% 左右（见 <see cref="RealGoodChance"/>），
+    /// 在真实 12% 下，按 18% 和按 12% 求解的满分率差不多，所以求解不跟着改。
     /// </summary>
     public const double UsualGoodChance = 0.18;
+
+    /// <summary>
+    /// 90 级以上普通配方出高品质的真实概率，模拟抽球色时用。实机记录里通常之后抽了 587 次，出高品质 72 次，12.3%（95% 误差 ±2.7）。
+    /// </summary>
+    public const double RealGoodChance = 0.12;
+
+    /// <summary>把普通配方出高品质的概率换成 <paramref name="good"/>，最高品质按同样比例变化。</summary>
+    public static double[] WithGoodChance(double[] from, double good)
+    {
+        var odds = (double[])from.Clone();
+        odds[(int)Condition.Excellent] *= good / odds[(int)Condition.Good];
+        odds[(int)Condition.Good] = good;
+        odds[0] = 1 - odds[(int)Condition.Good] - odds[(int)Condition.Excellent];
+        return odds;
+    }
 
     private readonly ConcurrentDictionary<SolveRequest, (Recipe Recipe, CraftSpec Spec, Advisor Advisor)> _known = [];
 
@@ -144,7 +161,7 @@ public sealed class SolveService(GameData data, Planner planner)
         return If(CraftAction.CarefulObservation, 3) + If(CraftAction.HeartAndSoul, 1) + If(CraftAction.QuickInnovation, 1);
     }
 
-    public bool CanSolve(int recipe) => Data.Recipes.TryGetValue(recipe, out var r) && (r.RequiredStatus == 0);
+    public bool CanSolve(int recipe) => Data.Recipes.ContainsKey(recipe);
 
     /// <summary>把建议整理成对外的格式。</summary>
     public SolveReply Reply(Recipe r, CraftSpec s, in CraftState st, Advice a, double thinkMs)
@@ -166,27 +183,18 @@ public sealed class SolveService(GameData data, Planner planner)
         var key = q with { State = null, Delineations = null, InitialQuality = 0 };
         if (_known.TryGetValue(key, out var hit)) return hit;
         if (!Data.Recipes.TryGetValue(q.Recipe, out var r)) throw new ArgumentException($"没有配方 {q.Recipe}");
-        if (r.RequiredStatus != 0) throw new ArgumentException("需要制作设施状态的配方还没有模拟");
         if (q.Level is < 1 or > 200 || q.Craftsmanship < 1 || q.Control < 0 || q.Cp < 0) throw new ArgumentException("人物属性不对");
         if (q.Depth is < 0 or > 3) throw new ArgumentException("depth 应在 0～3");
         if (q.GoodChance is < 0 or > 0.9) throw new ArgumentException("goodChance 应在 0～0.9");
         var s = CraftFactory.Create(Data, r, Crafter.FromTotal(new(q.Craftsmanship, q.Control, q.Cp), q.Level, q.Specialist, q.Manipulation, q.EnhancedGood));
         var good = q.GoodChance > 0 ? q.GoodChance : Data.LevelRow(r, q.Level).Level >= 90 ? UsualGoodChance : 0;
-        if (good > 0 && !s.Expert)
-        {
-            var odds = (double[])s.ConditionOdds.Clone();
-            // 最高品质的概率按同样比例变化
-            odds[(int)Condition.Excellent] *= good / odds[(int)Condition.Good];
-            odds[(int)Condition.Good] = good;
-            odds[0] = 1 - odds[(int)Condition.Good] - odds[(int)Condition.Excellent];
-            s = s.With(odds);
-        }
+        if (good > 0 && !s.Expert) s = s.With(WithGoodChance(s.ConditionOdds, good));
         if (_known.Count > 256) _known.Clear();
         return _known[key] = (r, s, AdvisorFor(q, r, s));
     }
 
     public Advisor AdvisorFor(SolveRequest q, Recipe r, CraftSpec s)
-        => new(planner, r, s, q.Goal == Aim.Finish ? r.RequiredQuality : q.Quality > 0 ? Math.Clamp(q.Quality, Math.Min(r.RequiredQuality, s.MaxQuality), s.MaxQuality) : s.Goal(r), depth: q.Depth, topOnly: q.Goal != Aim.Best);
+        => new(planner, r, s, q.Goal == Aim.Finish ? r.RequiredQuality : q.Quality > 0 ? Math.Clamp(q.Quality, Math.Min(r.RequiredQuality, s.MaxQuality), s.MaxQuality) : s.Goal(r), depth: q.Depth, topOnly: q.Goal != Aim.Best, tuning: q.Tuning);
 
     public SolveReply Solve(SolveRequest q)
     {

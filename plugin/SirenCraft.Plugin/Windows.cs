@@ -138,9 +138,22 @@ public sealed class SettingsWindow : Window
     private readonly Action _save;
     private readonly AutoPilot _auto;
     private readonly ReviewWindow _review;
-    public override void PreDraw() => WindowName = $"SirenCraft {L.T("Settings")}###SirenCraftSettings";
+    public override void PreDraw()
+    {
+        WindowName = $"SirenCraft {L.T("Settings")}###SirenCraftSettings";
+        var screen = ImGui.GetMainViewport().WorkSize / ImGuiHelpers.GlobalScale;
+        SizeConstraints = new()
+        {
+            MinimumSize = new(520, 240),
+            MaximumSize = new(Math.Max(520, Math.Min(900, screen.X)), Math.Max(240, screen.Y))
+        };
+    }
 
-    public SettingsWindow(Settings settings, CraftLog recorder, AutoPilot auto, ReviewWindow review, Action save) : base("SirenCraft 设置###SirenCraftSettings", ImGuiWindowFlags.AlwaysAutoResize) => (_settings, _recorder, _auto, _review, _save) = (settings, recorder, auto, review, save);
+    public SettingsWindow(Settings settings, CraftLog recorder, AutoPilot auto, ReviewWindow review, Action save) : base("SirenCraft 设置###SirenCraftSettings")
+    {
+        (_settings, _recorder, _auto, _review, _save) = (settings, recorder, auto, review, save);
+        (Size, SizeCondition) = (new(605, 690), ImGuiCond.FirstUseEver);
+    }
 
     public override void Draw()
     {
@@ -155,9 +168,8 @@ public sealed class SettingsWindow : Window
         ImGui.Separator();
         AutoPress.Checkbox(_settings, _auto, _save);
         AutoPress.Interval(_settings, _save);
-        ImGui.PushTextWrapPos(490 * ImGuiHelpers.GlobalScale);
+        ImGui.PushTextWrapPos(0);
         ImGui.TextDisabled(L.T("Risk"));
-        ImGui.PopTextWrapPos();
         ImGui.Separator();
         Check(L.T("Show"), _settings.ShowHint, v => _settings.ShowHint = v);
         Check(L.T("Engine"), _settings.ShowEngine, v => _settings.ShowEngine = v);
@@ -176,6 +188,7 @@ public sealed class SettingsWindow : Window
         ImGui.SetNextItemWidth(255 * ImGuiHelpers.GlobalScale);
         var use = (int)_settings.Specialist;
         if (ImGui.Combo(L.T("Specialist"), ref use, uses, uses.Length)) { _settings.Specialist = (SpecialistUse)use; _save(); }
+        TuningPanel.Draw(_settings, _save);
         ImGui.TextDisabled(L.T("NextCraft"));
         ImGui.Separator();
         Check(L.T("Record"), _settings.KeepRecords, v => _settings.KeepRecords = v);
@@ -183,6 +196,7 @@ public sealed class SettingsWindow : Window
         ImGui.TextUnformatted(L.F("Count", _recorder.Crafts));
         Odds(L.T("High"), _recorder.High);
         Odds(L.T("Low"), _recorder.Low);
+        ImGui.PopTextWrapPos();
     }
 
     private static void Odds(string name, (int Total, int Good) x)

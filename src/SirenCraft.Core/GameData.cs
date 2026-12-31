@@ -36,9 +36,11 @@ public sealed record Recipe
     public required int MissionCharges { get; init; }
     /// <summary>任务限时（秒），0 表示不限；一个任务可能要做好几件</summary>
     public required int MissionSeconds { get; init; }
+    /// <summary>限时计分的任务：时间内做得越多、品质越高分越高，没有金星银星的分数线。快一点多做一件，常比每件都磨到满划算</summary>
+    public bool TimedScore { get; init; }
     /// <summary>必须装备着才能制作的物品，多为肝武任务指定的主手工具；0 表示没有</summary>
     public required int RequiredItem { get; init; }
-    /// <summary>身上必须有的状态（部落任务的制作设施）；0 表示没有</summary>
+    /// <summary>身上必须有的状态（部落任务的制作设施）；0 表示没有。状态不加属性，只把配方等级压到不高于自己</summary>
     public required int RequiredStatus { get; init; }
     /// <summary>收藏品只到第二档、第一档时，奖励是最高档的百分之几；0 表示查不到</summary>
     public required (int Mid, int Low) TierWorth { get; init; }
@@ -108,9 +110,10 @@ public sealed class GameData
         RecipeLevels = [.. Read("rlvl.tsv").Select(r => new RecipeLevel(r.Int("rlvl"), r.Int("level"), r.Int("stars"), r.Int("difficulty"), r.Int("quality"),
             r.Int("progress_div"), r.Int("quality_div"), r.Int("progress_mod"), r.Int("quality_mod"), r.Int("durability"), r.Int("conditions")))];
         _levelAdjust = [.. Read("level_adjust.tsv").Select(r => r.Int("rlvl"))];
-        Recipes = Read("recipes.tsv").Select(ReadRecipe).ToDictionary(r => r.Id);
         Missions = Read("missions.tsv").Select(r => new Mission(r.Int("id"), r["name"], r.Int("charges"), r.Int("seconds"), r.Int("silver"), r.Int("gold"),
             [.. r["crafts"].Split(';').Select(x => x.Split(':')).Select(x => (int.Parse(x[0]), int.Parse(x[1])))])).ToDictionary(m => m.Id);
+        Recipes = Read("recipes.tsv").Select(ReadRecipe)
+            .Select(r => r.ScoredByQuality && Missions.GetValueOrDefault(r.Mission) is { Seconds: > 0, Silver: 0, Gold: 0 } ? r with { TimedScore = true } : r).ToDictionary(r => r.Id);
         Consumables = [.. Read("consumables.tsv").Select(r => new Consumable(r.Int("item"), r["name"], r.Bool("hq"), r["kind"] == "potion", r.Int("ilvl"),
             r.Int("craft_pct"), r.Int("craft_max"), r.Int("control_pct"), r.Int("control_max"), r.Int("cp_pct"), r.Int("cp_max")))];
         Gear = Read("gear.tsv").Select(r => new GearItem(r.Int("item"), r["name"], r.Int("slot"), r.Int("jobs"), r.Int("level"), r.Int("ilvl"), r.Bool("hq"),
@@ -139,9 +142,12 @@ public sealed class GameData
         TierWorth = (r.Int("tier2_worth"), r.Int("tier1_worth")),
     };
 
-    /// <summary>配方实际使用的等级表行。会缩放的配方按人物等级换行，耐久基准固定 80。</summary>
+    /// <summary>
+    /// 配方实际使用的等级表行。会缩放的配方按人物等级换行，耐久基准固定 80。
+    /// 要制作设施的配方，状态说明写着“配方等级会降至与自身等级相同”；这些配方都在 18 级以内，等级表每级一行。
+    /// </summary>
     public RecipeLevel LevelRow(Recipe r, int crafterLevel) => r.MaxAdjustLevel == 0
-        ? RecipeLevels[r.RecipeLevel]
+        ? RecipeLevels[r.RequiredStatus != 0 ? Math.Min(r.RecipeLevel, Math.Max(crafterLevel, 1)) : r.RecipeLevel]
         : RecipeLevels[_levelAdjust[Math.Clamp(crafterLevel, 1, r.MaxAdjustLevel)]] with { Durability = 80 };
 
     public Consumable FindConsumable(string text, bool potion)

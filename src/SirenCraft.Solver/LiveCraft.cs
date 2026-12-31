@@ -48,8 +48,8 @@ public sealed class LiveCraft(SolveService service, bool background = true)
     private int _sheetsAtBusy, _foreseenAt;
     /// <summary>技能一起手就先算好的下一步，按可能出现的状态和图纸张数存</summary>
     private volatile ConcurrentDictionary<(CraftState, int), SolveReply> _ahead = [];
-    /// <summary>往后看几层</summary>
-    public int SearchDepth { get; init; } = 2;
+    /// <summary>往后看几层；0 表示按用户的设置</summary>
+    public int SearchDepth { get; init; }
     private SolveRequest? _asked;
     private Task<SolveReply>? _thinking;
 
@@ -153,7 +153,7 @@ public sealed class LiveCraft(SolveService service, bool background = true)
             {
                 if (Simulator.Check(Spec, State, CraftAction.CarefulObservation) == ActionError.None)
                 {
-                    var after = Simulator.Apply(Spec, State, CraftAction.CarefulObservation, true, State.Condition);
+                    var after = Simulator.Apply(Spec, State, CraftAction.CarefulObservation, true, State.Condition) with { MaterialMiracleMs = now.State.MaterialMiracleMs }; // 看到的已经是用完之后的时间，不能再扣
                     Record(CraftAction.CarefulObservation, true, after);
                     State = after;
                     Think();
@@ -269,7 +269,7 @@ public sealed class LiveCraft(SolveService service, bool background = true)
         (Delineations, _mayUse) = ((now.Delineations, now.Delineations), now.MayUseThem);
         _steps.Clear();
         (Notice, Unexplained, Who, Plan) = (null, 0, now.Who, null);
-        try { (Recipe, Spec, _advisor) = service.Prepare(now.Who with { Depth = SearchDepth }); }
+        try { (Recipe, Spec, _advisor) = service.Prepare(SearchDepth > 0 ? now.Who with { Depth = SearchDepth } : now.Who); }
         catch (Exception e) when (e is ArgumentException or NotSupportedException)
         {
             // 建不出来的也占住位置，免得每帧重试

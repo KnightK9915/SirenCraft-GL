@@ -28,6 +28,16 @@ for source in PLUGIN.glob("*.cs"):
     keys = set(re.findall(r'L\.[TF]\("([^"]+)"', source.read_text(encoding="utf-8")))
     assert not keys - ui.keys(), (source, keys - ui.keys())
 
+# Tuning controls build their keys from the solver's knobs and presets.
+tuning = (ROOT / "src/SirenCraft.Solver/Tuning.cs").read_text(encoding="utf-8")
+knobs = re.findall(r'Knob \w+ = new\("([^"]+)", "([^"]+)", "([^"]+)",(.*?)\]\);', tuning, re.S)
+assert len(knobs) == 4
+for ident, label, unit, body in knobs:
+    presets = re.findall(r'new\("([^"]+)",', body)
+    assert presets and {label, unit, ident + "Help"} <= ui.keys(), ident
+    for preset in presets:
+        assert {preset, ident + preset} <= ui.keys(), (ident, preset)
+
 regional = {}
 for table, ident, tc, ko in rows(LOCALE / "Regional.tsv", "\t"):
     key = table, int(ident)
