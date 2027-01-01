@@ -38,7 +38,7 @@ def build_entry(release):
     with ZipFile(io.BytesIO(package)) as archive:
         required = {"SirenCraft.dll", "SirenCraft.json", "SirenCraft.Core.dll",
                     "SirenCraft.Solver.dll", "data/recipes.tsv", "data/solver/expert.net",
-                    "data/missions.tsv", "data/items.tsv", "images/icon.png"}
+                    "data/missions.tsv", "data/items.tsv", "data/action_effects.tsv", "images/icon.png"}
         if required.difference(archive.namelist()) or archive.testzip() is not None:
             raise ValueError("Incomplete or damaged release")
         manifest = json.loads(archive.read("SirenCraft.json"))

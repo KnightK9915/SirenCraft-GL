@@ -4,7 +4,7 @@
   "Punchline": "实时制作建议 · Live crafting advice · 製作アシスト",
   "Description": "根据制作状态推荐下一步技能。自动操作默认关闭，开启有封号风险。\nSuggests your next crafting action. Automation is off by default and risks an account ban.\n製作状況に応じて次の一手を提案します。自動操作は初期設定でオフです。使用するとアカウント停止の恐れがあります。\n\n/sirencraft  ·  设置 / Settings / 設定",
   "InternalName": "SirenCraft",
-  "AssemblyVersion": "0.1.6.0",
+  "AssemblyVersion": "0.1.6.1",
   "RepoUrl": "https://github.com/KnightK9915/AetherPlaza",
   "IconUrl": "https://raw.githubusercontent.com/KnightK9915/SirenCraft-GL/gl/plugin/icon.png",
   "ApplicableVersion": "any",
