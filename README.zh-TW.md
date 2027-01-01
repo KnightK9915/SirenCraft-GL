@@ -40,6 +40,8 @@ python -B -X utf8 -I tools/update_gl.py --keep-net
 
 程式會讀取 XIVLauncher 的遊戲路徑。也可加上 `--game "D:\Games\FFXIV"` 指定安裝目錄或 game 目錄。`--check` 只匯出並比對，`--dry-run --keep-net` 會再執行自我測試。一般更新通過測試後才會替換資料並建置外掛，舊資料保存在 `backup`。
 
+程式會依等級解析本機英文技能說明，產生 `action_effects.tsv`。技能有變動時會暫停更新。逐項核對差異並修正相關規則後，再加上 `--skills-checked` 重跑。仍須通過自我測試。技能數值和等級上限會編入程式，修改資料表後請重新編譯。
+
 - 使用 Dalamud 附帶的 Lumina 讀取本機 sqpack 英文表，不會改變遊戲語言。結構與 `tools/LocalExport/layout.json` 不符時會停止，請先核對欄位再更新結構簽章。
 - 配方、裝備、食物、藥品和魔晶石依物品 ID，技能依技能 ID 沿用中文名稱，缺少時顯示英文。請保留 `data` 內的名稱來源、狀態機率、配裝、測試集與模型。
 - 載入 `plugin/SirenCraft.Plugin/bin/Release/SirenCraft.dll`，保留同目錄的相依檔案與 data 子目錄。內部名稱仍為 SirenCraft，請勿同時載入原版。

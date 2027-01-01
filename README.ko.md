@@ -40,6 +40,8 @@ python -B -X utf8 -I tools/update_gl.py --keep-net
 
 XIVLauncher 설정에서 게임 경로를 읽습니다. `--game "D:\Games\FFXIV"` 옵션으로 설치 폴더나 game 폴더를 지정할 수 있습니다. `--check`는 추출과 비교만 수행하며 `--dry-run --keep-net`은 자체 테스트도 실행합니다. 일반 업데이트는 테스트를 통과한 뒤 데이터를 교체하고 플러그인을 빌드합니다. 이전 데이터는 `backup`에 보관합니다.
 
+클라이언트의 영어 기술 설명을 레벨별로 분석해 `action_effects.tsv`에 저장합니다. 기술이 변경되면 업데이트가 중단됩니다. 변경 사항을 검토하고 필요한 규칙을 수정한 뒤 `--skills-checked`를 추가해 다시 실행하세요. 자체 테스트는 여전히 통과해야 합니다. 기술 수치와 최대 레벨이 프로그램에 포함되므로 표를 수정한 뒤 다시 빌드하세요.
+
 - Dalamud에 포함된 Lumina로 로컬 sqpack에서 영어 시트를 읽으며 게임 언어는 바뀌지 않습니다. `tools/LocalExport/layout.json`과 구조가 다르면 중단합니다. 열을 확인한 후 구조 서명을 갱신하세요.
 - 제작법, 장비, 음식, 약품, 마테리아는 아이템 ID로, 기술은 기술 ID로 기존 중국어 명칭을 찾습니다. 없으면 영어로 표시합니다. `data`의 명칭 자료, 상태 확률, 장비 세트, 테스트 자료와 모델을 유지하세요.
 - `plugin/SirenCraft.Plugin/bin/Release/SirenCraft.dll`을 불러오세요. 같은 폴더의 종속 파일과 data 하위 폴더가 필요합니다. 내부 이름이 SirenCraft로 같으므로 원본과 동시에 불러오지 마세요.

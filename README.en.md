@@ -40,6 +40,8 @@ python -B -X utf8 -I tools/update_gl.py --keep-net
 
 The script reads the game path from XIVLauncher. Append `--game "D:\Games\FFXIV"` to specify the installation directory or its game folder. `--check` exports and compares data only. `--dry-run --keep-net` also runs self-tests. A normal update replaces data and builds the plugin only after tests pass, keeping the previous data in `backup`.
 
+The exporter reads English action descriptions by level into `action_effects.tsv`. If actions change, the update pauses. Review the differences and adjust the simulator as needed before rerunning with `--skills-checked`. Self-tests still have to pass. Rebuild after editing the tables because the program embeds action values and the level cap.
+
 - Dalamud’s Lumina reads English sheets from local sqpack files without changing your client language. If the layout differs from `tools/LocalExport/layout.json`, export stops. Verify the fields before updating the signatures.
 - Recipes, gear, food, medicine and materia reuse Chinese names by item ID. Actions use action IDs. Missing names fall back to English. Keep the name sources, condition probabilities, gear sets, test cases and model in `data`.
 - Load `plugin/SirenCraft.Plugin/bin/Release/SirenCraft.dll` with its dependencies and data subdirectory intact. The internal name is still SirenCraft. Do not load both versions at once.
