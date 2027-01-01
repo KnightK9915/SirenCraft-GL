@@ -16,7 +16,7 @@ Warn|能工巧匠图纸不够时提醒|能工巧匠圖紙不足時提醒|Warn wh
 Goal|目标|目標|Goal|目標|목표
 Best|自动，必要时降低目标|自動，必要時降低目標|Auto, lower the goal if needed|自動（必要時に目標を下げる）|자동 조정
 Max|只冲最高|只拚最高|Highest tier only|最高ランクのみ|최고 등급만
-Finish|只求完成|只求完成|Completion only|完成を優先|완성 우선
+Finish|做完就行，收藏品保最低档|完成即可，收藏品保最低級距|Finish (min. collectability)|完成優先（収集品は最低基準）|완성 우선 (소장품은 최소 기준)
 Specialist|专家技能（消耗能工巧匠图纸）|專家技能（消耗能工巧匠圖紙）|Specialist actions (use delineations)|マイスター専用アクション（製図用紙を消費）|전문장인 기술 (제도용지 소모)
 Always|所有配方|所有配方|All recipes|すべてのレシピ|모든 제작법
 Expert|仅高难配方|僅高難度配方|Expert recipes only|高難易度レシピのみ|고난도 제작법만
